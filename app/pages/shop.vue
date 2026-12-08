@@ -45,55 +45,116 @@
         robots: () => (route.query.q ? "noindex, follow" : "index, follow"),
     });
 
-    const productsData = ref([]);
-    const isLoading = ref(false);
-    const hasFetched = ref(false);
+    const extraProducts = ref([]);
+    const isLoadingMore = ref(false);
     const tailEl = ref(null);
-    const pageInfo = ref({ hasNextPage: true, endCursor: null });
+    const pageInfo = ref({ hasNextPage: false, endCursor: null });
+    let paginationToken = 0;
+    let paginationController = null;
 
-    const fetchVariables = computed(() => ({
+    const initialQuery = computed(() => ({
         search: route.query.q || undefined,
         orderby: route.query.orderby || "DESC",
         fieldby: route.query.fieldby || "DATE",
         category: route.query.category || undefined,
-        after: pageInfo.value.endCursor,
     }));
 
+    const asyncKey = computed(
+        () =>
+            `shop-products:${initialQuery.value.category || ""}:${initialQuery.value.search || ""}:${initialQuery.value.fieldby}:${initialQuery.value.orderby}`,
+    );
+
+    watch(asyncKey, () => {
+        paginationToken++;
+        paginationController?.abort();
+        paginationController = null;
+        extraProducts.value = [];
+        pageInfo.value = { hasNextPage: false, endCursor: null };
+        isLoadingMore.value = false;
+    });
+
+    const { data: initialData, pending: initialPending } = await useAsyncData(
+        asyncKey,
+        () =>
+            $fetch("/api/products", {
+                query: initialQuery.value,
+            }),
+        { watch: [initialQuery] },
+    );
+
+    watch(
+        initialData,
+        (val) => {
+            extraProducts.value = [];
+            pageInfo.value = val?.products?.pageInfo || {
+                hasNextPage: false,
+                endCursor: null,
+            };
+        },
+        { immediate: true },
+    );
+
+    const isLoading = computed(
+        () => initialPending.value || isLoadingMore.value,
+    );
+
+    const hasFetched = computed(() => !initialPending.value);
+
     async function fetchProducts() {
-        if (isLoading.value || !pageInfo.value.hasNextPage) return;
-        isLoading.value = true;
+        if (
+            isLoading.value ||
+            !pageInfo.value?.hasNextPage ||
+            !pageInfo.value?.endCursor
+        )
+            return;
+
+        const token = paginationToken;
+        const keyAtStart = asyncKey.value;
+        paginationController?.abort();
+        const controller = new AbortController();
+        paginationController = controller;
+        isLoadingMore.value = true;
 
         try {
             const response = await $fetch("/api/products", {
-                query: fetchVariables.value,
+                query: {
+                    ...initialQuery.value,
+                    after: pageInfo.value.endCursor,
+                },
+                signal: controller.signal,
             });
 
+            if (token !== paginationToken || keyAtStart !== asyncKey.value) {
+                return;
+            }
+
             if (response?.products) {
-                productsData.value.push(...(response.products.nodes || []));
+                extraProducts.value.push(...(response.products.nodes || []));
                 pageInfo.value = response.products.pageInfo;
             }
+        } catch (err) {
+            if (
+                err?.name === "AbortError" ||
+                err?.cause?.name === "AbortError" ||
+                controller.signal.aborted
+            ) {
+                return;
+            }
+            throw err;
         } finally {
-            isLoading.value = false;
-            hasFetched.value = true;
+            if (token === paginationToken) {
+                isLoadingMore.value = false;
+            }
+            if (paginationController === controller) {
+                paginationController = null;
+            }
         }
     }
 
-    onMounted(fetchProducts);
-
-    watch(
-        () => [
-            route.query.q,
-            route.query.category,
-            route.query.orderby,
-            route.query.fieldby,
-        ],
-        () => {
-            productsData.value = [];
-            pageInfo.value = { hasNextPage: true, endCursor: null };
-            hasFetched.value = false;
-            fetchProducts();
-        },
-    );
+    onBeforeUnmount(() => {
+        paginationController?.abort();
+        paginationController = null;
+    });
 
     useIntersectionObserver(
         tailEl,
@@ -103,7 +164,10 @@
         { rootMargin: "400px" },
     );
 
-    const products = computed(() => productsData.value);
+    const products = computed(() => [
+        ...(initialData.value?.products?.nodes || []),
+        ...extraProducts.value,
+    ]);
 
     const productsEmpty = computed(
         () =>

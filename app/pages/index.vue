@@ -17,11 +17,11 @@
         ogDescription: () => t("home.seo.description") || description,
         ogUrl: canonical,
         ogType: "website",
-        ogImage: "/people.png",
+        ogImage: "/people-og.jpg",
         twitterCard: "summary_large_image",
         twitterTitle: () => t("home.seo.title", { name }),
         twitterDescription: () => t("home.seo.description") || description,
-        twitterImage: "/people.png",
+        twitterImage: "/people-og.jpg",
     });
 </script>
 

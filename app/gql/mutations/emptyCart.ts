@@ -1,7 +1,6 @@
 // app/gql/mutations/emptyCart.ts
-import { gql } from "nuxt-graphql-request/utils";
 
-export const emptyCartMutation = gql`
+export const emptyCartMutation = `
 	mutation emptyCart($input: EmptyCartInput!) {
 		emptyCart(input: $input) {
 			cart {

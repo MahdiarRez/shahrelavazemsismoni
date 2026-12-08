@@ -84,7 +84,7 @@ async function copyAddress() {
 		id="shop"
 		class="relative py-32 mt-14 bg-white text-black px-6 rounded-[28px] overflow-hidden">
 		<img
-			src="/people.png"
+			src="/people.webp"
 			alt="people"
 			class="absolute inset-0 h-full w-full object-cover opacity-40 blur-[1px]"
 			loading="lazy" />

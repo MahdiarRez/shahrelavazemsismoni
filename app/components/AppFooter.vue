@@ -49,8 +49,10 @@ const quickLinks = [
 				<div class="mb-3 flex flex-row items-center gap-2">
 					<img
 						class="h-9 w-9 rounded-full bg-secondary-600"
-						src="/logo.jpeg"
+						src="/logo.webp"
 						alt="Logo"
+						width="36"
+						height="36"
 						loading="lazy" />
 					<span class="text-base font-bold">{{ name }}</span>
 				</div>

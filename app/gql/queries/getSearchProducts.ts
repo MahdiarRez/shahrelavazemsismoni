@@ -1,7 +1,6 @@
 // app/gql/queries/getSearchProducts.ts
-import { gql } from 'nuxt-graphql-request/utils';
 
-export const getSearchProductsQuery = gql`
+export const getSearchProductsQuery = `
   query getSearchProducts($search: String) {
     products(first: 6, where: { stockStatus: IN_STOCK, search: $search }) {
       nodes {
@@ -14,7 +13,7 @@ export const getSearchProductsQuery = gql`
           image {
             sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
           }
-          galleryImages {
+          galleryImages(first: 1) {
             nodes {
               sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
             }

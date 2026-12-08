@@ -28,7 +28,6 @@ export default defineNuxtConfig({
     },
 
     modules: [
-        "nuxt-graphql-request",
         "@vueuse/nuxt",
         "@nuxt/ui",
         "@nuxt/image",
@@ -105,9 +104,42 @@ export default defineNuxtConfig({
         "/payment/**": {
             cache: false,
         },
+        "/fonts/**": {
+            headers: {
+                "cache-control": "public, max-age=31536000, immutable",
+            },
+        },
+        "/people.webp": {
+            headers: {
+                "cache-control":
+                    "public, max-age=604800, stale-while-revalidate=86400",
+            },
+        },
+        "/people-og.jpg": {
+            headers: {
+                "cache-control":
+                    "public, max-age=604800, stale-while-revalidate=86400",
+            },
+        },
+        "/logo.webp": {
+            headers: {
+                "cache-control":
+                    "public, max-age=604800, stale-while-revalidate=86400",
+            },
+        },
+        "/favicon.ico": {
+            headers: {
+                "cache-control":
+                    "public, max-age=604800, stale-while-revalidate=86400",
+            },
+        },
     },
 
     nitro: {
+        compressPublicAssets: {
+            gzip: true,
+            brotli: true,
+        },
         prerender: {
             routes: ["/sitemap.xml", "/robots.txt"],
         },

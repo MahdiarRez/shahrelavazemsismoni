@@ -1,6 +1,4 @@
-import { gql } from "nuxt-graphql-request/utils";
-
-export const getProductsQuery = gql`
+export const getProductsQuery = `
 	query getProducts(
 		$after: String
 		$first: Int = 21
@@ -47,7 +45,7 @@ export const getProductsQuery = gql`
 				... on VariableProduct {
 					regularPrice
 					salePrice
-					galleryImages {
+					galleryImages(first: 1) {
 						nodes {
 							sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 						}
@@ -57,7 +55,7 @@ export const getProductsQuery = gql`
 				... on SimpleProduct {
 					regularPrice
 					salePrice
-					galleryImages {
+					galleryImages(first: 1) {
 						nodes {
 							sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 						}

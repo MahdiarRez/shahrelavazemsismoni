@@ -1,7 +1,6 @@
 // app/gql/queries/getProduct.ts
-import { gql } from "nuxt-graphql-request/utils";
 
-export const getProductQuery = gql`
+export const getProductQuery = `
 	query getProduct($sku: ID!) {
 		product(id: $sku, idType: SKU) {
 			... on VariableProduct {
@@ -43,7 +42,7 @@ export const getProductQuery = gql`
 					}
 				}
 
-				related(first: 50) {
+				related(first: 12) {
 					nodes {
 						... on VariableProduct {
 							sku
@@ -54,7 +53,7 @@ export const getProductQuery = gql`
 							image {
 								sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 							}
-							galleryImages {
+							galleryImages(first: 1) {
 								nodes {
 									sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 								}

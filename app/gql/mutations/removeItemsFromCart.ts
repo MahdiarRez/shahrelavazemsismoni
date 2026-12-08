@@ -1,7 +1,6 @@
 // app/gql/mutations/removeItemsFromCart.ts
-import { gql } from "nuxt-graphql-request/utils";
 
-export const removeItemsFromCartMutation = gql`
+export const removeItemsFromCartMutation = `
 	mutation removeItemsFromCart($input: RemoveItemsFromCartInput!) {
 		removeItemsFromCart(input: $input) {
 			cart {

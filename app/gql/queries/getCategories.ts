@@ -1,7 +1,6 @@
 // app/gql/queries/getCategories.ts
-import { gql } from "nuxt-graphql-request/utils";
 
-export const getCategoriesQuery = gql`
+export const getCategoriesQuery = `
 	query getCategories {
 		productCategories(first: 100, where: { orderby: COUNT, order: DESC }) {
 			nodes {
@@ -9,39 +8,11 @@ export const getCategoriesQuery = gql`
 				name
 				slug
 				image {
-					sourceUrl
+					sourceUrl(size: MEDIUM_LARGE)
 				}
 				products(where: { stockStatus: IN_STOCK }, first: 1) {
 					nodes {
 						id
-					}
-				}
-				children(first: 100, where: { orderby: COUNT, order: DESC }) {
-					nodes {
-						name
-						slug
-						image {
-							sourceUrl
-						}
-						products(where: { stockStatus: IN_STOCK }, first: 1) {
-							nodes {
-								id
-							}
-						}
-						children(first: 100, where: { orderby: COUNT, order: DESC }) {
-							nodes {
-								name
-								slug
-								image {
-									sourceUrl
-								}
-								products(where: { stockStatus: IN_STOCK }, first: 1) {
-									nodes {
-										id
-									}
-								}
-							}
-						}
 					}
 				}
 			}

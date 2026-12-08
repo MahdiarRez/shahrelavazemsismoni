@@ -30,7 +30,9 @@ const props = withDefaults(defineProps<Props>(), {
 
 type ImageStatus = "loading" | "loaded" | "error";
 
-const status = ref<ImageStatus>(props.src ? "loading" : "error");
+const status = ref<ImageStatus>(
+	!props.src ? "error" : props.priority ? "loaded" : "loading",
+);
 const imgRef = ref<any>(null);
 
 function onLoad() {
@@ -47,7 +49,7 @@ watch(
 		if (!newSrc) {
 			status.value = "error";
 		} else {
-			status.value = "loading";
+			status.value = props.priority ? "loaded" : "loading";
 		}
 	},
 );
@@ -122,9 +124,11 @@ const containerStyle = computed(() => {
 				'w-full h-full select-none',
 				fit === 'contain' ? 'object-contain' : 'object-cover',
 				imgClass,
-				status === 'loaded'
-					? 'opacity-100 transition-opacity duration-300'
-					: 'opacity-0',
+				props.priority
+					? 'opacity-100'
+					: status === 'loaded'
+						? 'opacity-100 transition-opacity duration-300'
+						: 'opacity-0',
 			]" />
 	</div>
 </template>

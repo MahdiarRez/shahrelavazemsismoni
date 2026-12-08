@@ -1,7 +1,6 @@
 // app/gql/queries/getCart.ts
-import { gql } from "nuxt-graphql-request/utils";
 
-export const getCartQuery = gql`
+export const getCartQuery = `
 	query getCart {
 		cart {
 			total

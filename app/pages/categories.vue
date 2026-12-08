@@ -26,15 +26,7 @@ useSeoMeta({
 	ogImage: "/favicon.icon",
 });
 
-const { data } = await useAsyncData("categories-page", () =>
-	$fetch("/api/categories"),
-);
-
-const categories = computed(() =>
-	(data.value?.productCategories?.nodes || []).filter(
-		(category) => category.products?.nodes.length,
-	),
-);
+const { categories } = await useCategories();
 </script>
 
 <template>

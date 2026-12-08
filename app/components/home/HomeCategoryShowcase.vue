@@ -4,15 +4,9 @@ import CategoryPlaceholder from "../CategoryPlaceholder.vue";
 
 const localePath = useLocalePath();
 
-const { data } = await useAsyncData("home-categories", () =>
-	$fetch("/api/categories"),
-);
+const { categories: allCategories } = await useCategories();
 
-const categories = computed(() =>
-	(data.value?.productCategories?.nodes || [])
-		.filter((category) => category.products?.nodes.length)
-		.slice(0, 8),
-);
+const categories = computed(() => allCategories.value.slice(0, 8));
 </script>
 
 <template>

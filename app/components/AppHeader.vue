@@ -94,9 +94,10 @@ const totalQuantity = computed(() =>
 				:to="localePath('/')">
 				<img
 					class="rounded-full bg-secondary-600 w-8 h-8"
-					src="/logo.jpeg"
+					src="/logo.webp"
 					alt="Logo"
-					loading="lazy"
+					width="32"
+					height="32"
 					title="logo" />
 			</NuxtLink>
 			<NuxtLink

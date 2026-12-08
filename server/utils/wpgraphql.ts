@@ -1,6 +1,8 @@
 // server/utils/wpgraphql.ts
-import { GraphQLClient, type RequestDocument, type Variables } from 'graphql-request';
 import { getCookie, setCookie, deleteCookie, createError, type H3Event } from 'h3';
+
+type Variables = Record<string, unknown>;
+type RequestDocument = string;
 
 const SESSION_COOKIE_NAME = 'woocommerce-session';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days in seconds
@@ -77,7 +79,12 @@ async function resilientFetch(
   }
 }
 
-function getClient(sessionHeader?: string | null, maxRetries = 2): GraphQLClient {
+async function executeGraphQL<T = unknown>(
+  query: string,
+  variables?: Variables,
+  sessionHeader?: string | null,
+  maxRetries = 2
+): Promise<{ data: T; headers: Headers }> {
   const { gqlHost } = useRuntimeConfig();
   const headers: Record<string, string> = {
     'content-type': 'application/json',
@@ -86,14 +93,54 @@ function getClient(sessionHeader?: string | null, maxRetries = 2): GraphQLClient
   if (normalized) {
     headers['woocommerce-session'] = normalized;
   }
-  return new GraphQLClient(gqlHost, {
-    headers,
-    fetch: (url, init) => resilientFetch(url, init, maxRetries),
-  });
+
+  const response = await resilientFetch(
+    gqlHost,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query, variables }),
+    },
+    maxRetries
+  );
+
+  let json: { data?: T; errors?: Array<{ message?: string }> } | null = null;
+  try {
+    json = await response.json();
+  } catch {
+    json = null;
+  }
+
+  if (!response.ok || (Array.isArray(json?.errors) && json.errors.length > 0)) {
+    const err: any = new Error(
+      json?.errors?.[0]?.message || `GraphQL HTTP ${response.status}`
+    );
+    err.response = {
+      status: response.status,
+      errors: json?.errors,
+      data: json?.data,
+    };
+    throw err;
+  }
+
+  if (!json || typeof json !== 'object' || !('data' in json)) {
+    const err: any = new Error(`Invalid GraphQL response (HTTP ${response.status})`);
+    err.response = {
+      status: response.status,
+      errors: json?.errors,
+      data: json?.data,
+    };
+    throw err;
+  }
+
+  return {
+    data: json?.data as T,
+    headers: response.headers,
+  };
 }
 
 function toQueryString(query: RequestDocument): string {
-  return typeof query === 'string' ? query : (query as any).loc?.source.body;
+  return query;
 }
 
 function persistSessionIfPresent(event: H3Event, responseHeaders?: Headers | null) {
@@ -174,7 +221,11 @@ async function handleError<T>(promise: Promise<T>, message: string): Promise<T> 
  * Standard public GraphQL query (categories, products, etc.) without session header.
  */
 export async function requestQuery<T = unknown>(query: RequestDocument, variables?: Variables): Promise<T> {
-  return handleError(getClient().request<T>(query, variables), 'GraphQL query failed');
+  const res = await handleError(
+    executeGraphQL<T>(toQueryString(query), variables, null, 2),
+    'GraphQL query failed'
+  );
+  return res.data;
 }
 
 /**
@@ -195,11 +246,10 @@ export async function requestCartQuery<T = unknown>(
     return null;
   }
 
-  const client = getClient(session, 2);
   const queryString = toQueryString(query);
 
   try {
-    const res = await client.rawRequest<T>(queryString, variables);
+    const res = await executeGraphQL<T>(queryString, variables, session, 2);
     persistSessionIfPresent(event, res.headers);
     return res.data;
   } catch (error: any) {
@@ -240,11 +290,10 @@ export async function requestMutation<T = unknown>(
   const session = getCookie(event, SESSION_COOKIE_NAME);
   // Default to 0 retries for mutations to prevent duplicate execution of non-idempotent operations (e.g. addToCart)
   const maxRetries = options?.maxRetries ?? 0;
-  const client = getClient(session, maxRetries);
   const queryString = toQueryString(query);
 
   const res = await handleError(
-    client.rawRequest<T>(queryString, variables),
+    executeGraphQL<T>(queryString, variables, session, maxRetries),
     'GraphQL mutation failed'
   );
 
