@@ -212,5 +212,34 @@
     "favorites": {
         "nothing_to_show_yet": "Nothing to show... yet!",
         "wishlist_lives_here": "Wishlist you create will live here. These are a few of your favorite things..."
+    },
+    "admin": {
+        "title": "Admin Panel",
+        "nav": {
+            "dashboard": "Dashboard",
+            "orders": "Orders",
+            "products": "Products",
+            "view_store": "View Store",
+            "back_to_store": "Back to Store"
+        },
+        "auth": {
+            "login_title": "Admin Sign In",
+            "login_subtitle": "Sign in with your WordPress administrator account",
+            "username": "WordPress Username or Email",
+            "password": "Password",
+            "submit": "Sign In",
+            "logout": "Logout"
+        },
+        "dashboard": {
+            "title": "Store Dashboard",
+            "subtitle": "Overview of sales, pending fulfillment orders, and product stock"
+        },
+        "products": {
+            "title": "Manage Products",
+            "new_product": "New Product"
+        },
+        "orders": {
+            "title": "Manage Orders"
+        }
     }
 }

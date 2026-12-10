@@ -81,6 +81,7 @@ export default defineNuxtConfig({
         wcConsumerKey: "",
         wcConsumerSecret: "",
         headlessCheckoutSecret: "",
+        adminSessionSecret: "",
 
         public: {
             wpBaseUrl: "",
@@ -104,6 +105,18 @@ export default defineNuxtConfig({
         },
         "/payment/**": {
             cache: false,
+        },
+        "/admin/**": {
+            cache: false,
+            headers: {
+                "X-Robots-Tag": "noindex, nofollow",
+            },
+        },
+        "/en/admin/**": {
+            cache: false,
+            headers: {
+                "X-Robots-Tag": "noindex, nofollow",
+            },
         },
     },
 

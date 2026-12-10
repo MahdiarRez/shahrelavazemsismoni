@@ -37,6 +37,13 @@ Copy both PHP files in this directory to `wp-content/mu-plugins/` on your WordPr
    - Rewrites return and failure URLs to redirect customers back to Nuxt (`/payment/success` and `/payment/failed`).
    - Ensures WooCommerce "Coming Soon" exclusions work correctly.
 
+3. **`headless-admin-api.php`**
+   - Provides the internal `/wp-json/headless-admin/v1/*` endpoints for the Nuxt Headless Admin Portal (`/admin`).
+   - Authenticates WordPress `administrator` / `shop_manager` accounts and supports full Product/Variation/Media CRUD, Order Status management, and `_post_tracking_code` updates.
+
+4. **`post-tracking-metabox.php`**
+   - Adds the Postal / Tipax tracking code metabox in `wp-admin` orders (`_post_tracking_code`).
+
 ---
 
 ## 4. Configure `wp-config.php`

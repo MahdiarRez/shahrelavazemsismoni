@@ -12,7 +12,8 @@
 		"dev:ssl": "nuxt dev --https --ssl-cert localhost.pem --ssl-key localhost-key.pem",
 		"generate": "nuxt generate",
 		"preview": "nuxt preview",
-		"postinstall": "nuxt prepare"
+		"postinstall": "nuxt prepare",
+		"test": "node --import ./tests/alias-loader.mjs --experimental-strip-types --test tests/admin.test.ts"
 	},
 	"dependencies": {
 		"@nuxt/image": "^1.11.0",

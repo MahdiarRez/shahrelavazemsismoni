@@ -31,11 +31,9 @@
 
 <template>
     <NuxtLoadingIndicator color="#3b82f6" />
-    <AppHeader />
-    <main class="pt-[72px] lg:pt-20 min-h-[calc(100vh-72px)]">
+    <NuxtLayout>
         <NuxtPage />
-    </main>
-    <AppFooter />
+    </NuxtLayout>
     <Notivue v-slot="item">
         <Notification :item="item" :theme="materialTheme" />
     </Notivue>

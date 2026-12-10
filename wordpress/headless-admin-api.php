@@ -1,0 +1,1373 @@
+<?php
+/**
+ * Plugin Name: Headless WooCommerce Admin REST API
+ * Description: Secure REST API for the Nuxt Headless Admin Portal to manage products, variations, media, orders, and postal tracking codes.
+ * Version: 1.0.0
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+add_action('rest_api_init', function () {
+    $ns = 'headless-admin/v1';
+
+    // Authentication
+    register_rest_route($ns, '/auth/login', [
+        'methods'             => 'POST',
+        'callback'            => 'headless_admin_login',
+        'permission_callback' => 'headless_admin_verify_secret',
+    ]);
+
+    // Dashboard & Store Metadata
+    register_rest_route($ns, '/dashboard', [
+        'methods'             => 'GET',
+        'callback'            => 'headless_admin_get_dashboard',
+        'permission_callback' => 'headless_admin_verify_secret',
+    ]);
+
+    register_rest_route($ns, '/meta', [
+        'methods'             => 'GET',
+        'callback'            => 'headless_admin_get_meta',
+        'permission_callback' => 'headless_admin_verify_secret',
+    ]);
+
+    // Media Upload
+    register_rest_route($ns, '/media', [
+        'methods'             => 'POST',
+        'callback'            => 'headless_admin_upload_media',
+        'permission_callback' => 'headless_admin_verify_secret',
+    ]);
+
+    // Products CRUD
+    register_rest_route($ns, '/products', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'headless_admin_list_products',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+        [
+            'methods'             => 'POST',
+            'callback'            => 'headless_admin_create_product',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+    ]);
+
+    register_rest_route($ns, '/products/(?P<id>\d+)', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'headless_admin_get_product',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+        [
+            'methods'             => 'PATCH',
+            'callback'            => 'headless_admin_update_product',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+        [
+            'methods'             => 'DELETE',
+            'callback'            => 'headless_admin_delete_product',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+    ]);
+
+    // Orders CRUD
+    register_rest_route($ns, '/orders', [
+        'methods'             => 'GET',
+        'callback'            => 'headless_admin_list_orders',
+        'permission_callback' => 'headless_admin_verify_secret',
+    ]);
+
+    register_rest_route($ns, '/orders/(?P<id>\d+)', [
+        [
+            'methods'             => 'GET',
+            'callback'            => 'headless_admin_get_order',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+        [
+            'methods'             => 'PATCH',
+            'callback'            => 'headless_admin_update_order',
+            'permission_callback' => 'headless_admin_verify_secret',
+        ],
+    ]);
+
+    register_rest_route($ns, '/orders/(?P<id>\d+)/notes', [
+        'methods'             => 'POST',
+        'callback'            => 'headless_admin_add_order_note',
+        'permission_callback' => 'headless_admin_verify_secret',
+    ]);
+});
+
+/**
+ * Shared-secret verification (reuses HEADLESS_CHECKOUT_SECRET or optional HEADLESS_ADMIN_SECRET).
+ */
+function headless_admin_verify_secret(WP_REST_Request $request) {
+    $secret = $request->get_header('X-Admin-Secret');
+    if (empty($secret)) {
+        $secret = $request->get_header('X-Checkout-Secret');
+    }
+
+    $defined = '';
+    if (defined('HEADLESS_ADMIN_SECRET') && !empty(HEADLESS_ADMIN_SECRET)) {
+        $defined = HEADLESS_ADMIN_SECRET;
+    } elseif (defined('HEADLESS_CHECKOUT_SECRET') && !empty(HEADLESS_CHECKOUT_SECRET)) {
+        $defined = HEADLESS_CHECKOUT_SECRET;
+    }
+
+    if (empty($defined) || empty($secret) || !hash_equals($defined, $secret)) {
+        return new WP_Error('unauthorized', 'دسترسی غیرمجاز به سرویس مدیریت', ['status' => 401]);
+    }
+
+    if (!class_exists('WooCommerce')) {
+        return new WP_Error('woocommerce_inactive', 'افزونه ووکامرس فعال نیست', ['status' => 500]);
+    }
+
+    return true;
+}
+
+/**
+ * Authenticates a WordPress administrator or shop manager.
+ */
+function headless_admin_login(WP_REST_Request $request) {
+    $params    = $request->get_json_params() ?: [];
+    $username  = sanitize_text_field(trim((string) ($params['username'] ?? '')));
+    $password  = (string) ($params['password'] ?? '');
+    $client_ip = sanitize_text_field((string) ($params['client_ip'] ?? $_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+
+    if ($username === '' || $password === '') {
+        return new WP_REST_Response([
+            'code'    => 'missing_credentials',
+            'message' => 'نام کاربری و رمز عبور الزامی است',
+        ], 400);
+    }
+
+    $rate_key = 'ha_login_' . md5(strtolower($username) . '|' . $client_ip);
+    $attempts = (int) get_transient($rate_key);
+    if ($attempts >= 10) {
+        return new WP_REST_Response([
+            'code'    => 'too_many_attempts',
+            'message' => 'تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً ۱۵ دقیقه دیگر دوباره امتحان کنید.',
+        ], 429);
+    }
+
+    $user = wp_authenticate($username, $password);
+    if (is_wp_error($user)) {
+        set_transient($rate_key, $attempts + 1, 15 * MINUTE_IN_SECONDS);
+        return new WP_REST_Response([
+            'code'    => 'invalid_credentials',
+            'message' => 'نام کاربری یا رمز عبور نادرست است',
+        ], 401);
+    }
+
+    if (!user_can($user, 'manage_woocommerce') && !user_can($user, 'manage_options')) {
+        return new WP_REST_Response([
+            'code'    => 'forbidden_role',
+            'message' => 'این حساب کاربری مجوز مدیریت فروشگاه را ندارد',
+        ], 403);
+    }
+
+    delete_transient($rate_key);
+
+    return new WP_REST_Response([
+        'user' => [
+            'id'          => (int) $user->ID,
+            'username'    => $user->user_login,
+            'displayName' => $user->display_name ?: $user->user_login,
+            'email'       => $user->user_email,
+            'roles'       => array_values((array) $user->roles),
+        ],
+    ], 200);
+}
+
+/**
+ * Dashboard KPIs and actionable summaries.
+ */
+function headless_admin_get_dashboard() {
+    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+    $tz       = wp_timezone();
+    $now      = new DateTimeImmutable('now', $tz);
+    $today    = $now->format('Y-m-d');
+    $monthAgo = $now->modify('-30 days')->format('Y-m-d');
+
+    $paid_statuses = ['wc-processing', 'wc-completed', 'processing', 'completed'];
+
+    // Today's orders
+    $today_orders = wc_get_orders([
+        'limit'        => -1,
+        'date_created' => '>=' . $today . ' 00:00:00',
+        'status'       => ['processing', 'completed', 'on-hold', 'pending'],
+    ]);
+
+    $today_revenue = 0.0;
+    $today_paid_count = 0;
+    foreach ($today_orders as $order) {
+        if (in_array($order->get_status(), ['processing', 'completed'], true)) {
+            $today_revenue += floatval($order->get_total());
+            $today_paid_count++;
+        }
+    }
+
+    // 30-day revenue
+    $month_orders = wc_get_orders([
+        'limit'        => -1,
+        'date_created' => '>=' . $monthAgo . ' 00:00:00',
+        'status'       => ['processing', 'completed'],
+    ]);
+    $month_revenue = 0.0;
+    foreach ($month_orders as $order) {
+        $month_revenue += floatval($order->get_total());
+    }
+
+    $processing_count = function_exists('wc_orders_count') ? (int) wc_orders_count('processing') : 0;
+    $completed_count  = function_exists('wc_orders_count') ? (int) wc_orders_count('completed') : 0;
+    $pending_count    = function_exists('wc_orders_count') ? (int) wc_orders_count('pending') : 0;
+    $on_hold_count    = function_exists('wc_orders_count') ? (int) wc_orders_count('on-hold') : 0;
+
+    // Recent actionable orders (processing & on-hold first)
+    $recent_orders_raw = wc_get_orders([
+        'limit'   => 8,
+        'orderby' => 'date',
+        'order'   => 'DESC',
+        'status'  => ['processing', 'on-hold', 'pending', 'completed'],
+    ]);
+    $recent_orders = array_map('headless_admin_serialize_order_summary', $recent_orders_raw);
+
+    // Out of stock & low stock products
+    $out_of_stock_res = wc_get_products([
+        'limit'        => 8,
+        'paginate'     => true,
+        'status'       => ['publish', 'private'],
+        'stock_status' => 'outofstock',
+    ]);
+    $out_of_stock_total = (int) ($out_of_stock_res->total ?? 0);
+    $low_stock_threshold = (int) get_option('woocommerce_notify_low_stock_amount', 2);
+    $managed_instock = wc_get_products([
+        'limit'        => 50,
+        'status'       => ['publish', 'private'],
+        'stock_status' => 'instock',
+        'orderby'      => 'modified',
+        'order'        => 'DESC',
+    ]);
+
+    $attention_products = [];
+    $seen_ids = [];
+    foreach (($out_of_stock_res->products ?? []) as $p) {
+        if ($p) {
+            $attention_products[] = headless_admin_serialize_product($p, false);
+            $seen_ids[$p->get_id()] = true;
+        }
+    }
+    foreach ($managed_instock as $p) {
+        if ($p && !isset($seen_ids[$p->get_id()]) && $p->managing_stock() && (int) $p->get_stock_quantity() <= $low_stock_threshold) {
+            $attention_products[] = headless_admin_serialize_product($p, false);
+            $seen_ids[$p->get_id()] = true;
+        }
+    }
+
+    $total_products_counts = wp_count_posts('product');
+    $published_products = (int) ($total_products_counts->publish ?? 0);
+    $draft_products     = (int) ($total_products_counts->draft ?? 0);
+
+    return new WP_REST_Response([
+        'currency' => $currency,
+        'kpis'     => [
+            'todayOrdersCount'   => count($today_orders),
+            'todayPaidCount'     => $today_paid_count,
+            'todayRevenue'       => $today_revenue,
+            'monthOrdersCount'   => count($month_orders),
+            'monthRevenue'       => $month_revenue,
+            'processingOrders'   => $processing_count,
+            'completedOrders'    => $completed_count,
+            'pendingOrders'      => $pending_count + $on_hold_count,
+            'publishedProducts'  => $published_products,
+            'draftProducts'      => $draft_products,
+            'outOfStockCount'    => $out_of_stock_total,
+        ],
+        'recentOrders'      => $recent_orders,
+        'attentionProducts' => array_slice($attention_products, 0, 8),
+    ], 200);
+}
+
+/**
+ * Store metadata: currency, categories, global attributes, and order statuses.
+ */
+function headless_admin_get_meta() {
+    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+
+    $terms = get_terms([
+        'taxonomy'   => 'product_cat',
+        'hide_empty' => false,
+        'orderby'    => 'name',
+        'order'      => 'ASC',
+    ]);
+
+    $categories = [];
+    if (!is_wp_error($terms) && is_array($terms)) {
+        foreach ($terms as $term) {
+            $categories[] = [
+                'id'     => (int) $term->term_id,
+                'name'   => $term->name,
+                'slug'   => urldecode($term->slug),
+                'parent' => (int) $term->parent,
+                'count'  => (int) $term->count,
+            ];
+        }
+    }
+
+    $attributes = [];
+    if (function_exists('wc_get_attribute_taxonomies')) {
+        foreach (wc_get_attribute_taxonomies() as $tax) {
+            $taxonomy_name = wc_attribute_taxonomy_name($tax->attribute_name);
+            $attr_terms = get_terms([
+                'taxonomy'   => $taxonomy_name,
+                'hide_empty' => false,
+            ]);
+            $options = [];
+            if (!is_wp_error($attr_terms) && is_array($attr_terms)) {
+                foreach ($attr_terms as $t) {
+                    $options[] = [
+                        'id'   => (int) $t->term_id,
+                        'name' => $t->name,
+                        'slug' => urldecode($t->slug),
+                    ];
+                }
+            }
+            $attributes[] = [
+                'id'       => (int) $tax->attribute_id,
+                'name'     => $tax->attribute_label,
+                'slug'     => $taxonomy_name,
+                'options'  => $options,
+            ];
+        }
+    }
+
+    $statuses = [];
+    if (function_exists('wc_get_order_statuses')) {
+        foreach (wc_get_order_statuses() as $slug => $label) {
+            $clean_slug = preg_replace('/^wc-/', '', $slug);
+            $statuses[] = [
+                'slug'  => $clean_slug,
+                'label' => $label,
+            ];
+        }
+    }
+
+    return new WP_REST_Response([
+        'currency'       => $currency,
+        'categories'     => $categories,
+        'attributes'     => $attributes,
+        'order_statuses' => $statuses,
+    ], 200);
+}
+
+/**
+ * Upload product image to WordPress Media Library.
+ */
+function headless_admin_upload_media(WP_REST_Request $request) {
+    require_once ABSPATH . 'wp-admin/includes/file.php';
+    require_once ABSPATH . 'wp-admin/includes/image.php';
+    require_once ABSPATH . 'wp-admin/includes/media.php';
+
+    $files = $request->get_file_params();
+    $file  = $files['file'] ?? null;
+
+    if (empty($file) || !is_array($file) || empty($file['tmp_name'])) {
+        return new WP_REST_Response([
+            'code'    => 'missing_file',
+            'message' => 'فایل تصویر ارسال نشده است',
+        ], 400);
+    }
+
+    if (!empty($file['error'])) {
+        return new WP_REST_Response([
+            'code'    => 'upload_error',
+            'message' => 'خطا در دریافت فایل تصویر (کد ' . intval($file['error']) . ')',
+        ], 400);
+    }
+
+    $max_bytes = 8 * 1024 * 1024; // 8 MB
+    if ((int) ($file['size'] ?? 0) > $max_bytes) {
+        return new WP_REST_Response([
+            'code'    => 'file_too_large',
+            'message' => 'حجم تصویر نباید بیشتر از ۸ مگابایت باشد',
+        ], 400);
+    }
+
+    $allowed_mimes = [
+        'jpg|jpeg|jpe' => 'image/jpeg',
+        'png'          => 'image/png',
+        'webp'         => 'image/webp',
+        'gif'          => 'image/gif',
+    ];
+
+    $checked = wp_check_filetype_and_ext($file['tmp_name'], $file['name'], $allowed_mimes);
+    if (empty($checked['type']) || empty($checked['ext'])) {
+        return new WP_REST_Response([
+            'code'    => 'invalid_file_type',
+            'message' => 'فقط فرمت‌های تصویری JPG، PNG، WebP و GIF مجاز هستند',
+        ], 400);
+    }
+
+    $upload = wp_handle_upload($file, [
+        'test_form' => false,
+        'mimes'     => $allowed_mimes,
+    ]);
+
+    if (!empty($upload['error'])) {
+        return new WP_REST_Response([
+            'code'    => 'wp_upload_failed',
+            'message' => 'خطا در ذخیره‌سازی تصویر: ' . $upload['error'],
+        ], 500);
+    }
+
+    $author_id = absint($request->get_header('X-Admin-User-Id') ?: 0);
+    $attachment = [
+        'post_mime_type' => $upload['type'],
+        'post_title'     => sanitize_file_name(pathinfo($upload['file'], PATHINFO_FILENAME)),
+        'post_content'   => '',
+        'post_status'    => 'inherit',
+        'post_author'    => $author_id,
+    ];
+
+    $attach_id = wp_insert_attachment($attachment, $upload['file']);
+    if (is_wp_error($attach_id) || !$attach_id) {
+        return new WP_REST_Response([
+            'code'    => 'attachment_failed',
+            'message' => 'خطا در ثبت تصویر در کتابخانه رسانه',
+        ], 500);
+    }
+
+    $attach_data = wp_generate_attachment_metadata($attach_id, $upload['file']);
+    wp_update_attachment_metadata($attach_id, $attach_data);
+
+    return new WP_REST_Response([
+        'id'            => (int) $attach_id,
+        'url'           => wp_get_attachment_url($attach_id),
+        'thumbnail_url' => wp_get_attachment_image_url($attach_id, 'woocommerce_thumbnail') ?: wp_get_attachment_url($attach_id),
+    ], 201);
+}
+
+/**
+ * List products with search, category, stock, status, and type filters.
+ */
+function headless_admin_list_products(WP_REST_Request $request) {
+    $page         = max(1, absint($request->get_param('page') ?: 1));
+    $per_page     = min(50, max(1, absint($request->get_param('per_page') ?: 20)));
+    $search       = sanitize_text_field(trim((string) ($request->get_param('search') ?? '')));
+    $category     = sanitize_text_field(trim((string) ($request->get_param('category') ?? '')));
+    $status       = sanitize_key((string) ($request->get_param('status') ?? 'any'));
+    $stock_status = sanitize_key((string) ($request->get_param('stock_status') ?? ''));
+    $type         = sanitize_key((string) ($request->get_param('type') ?? ''));
+
+    $args = [
+        'limit'    => $per_page,
+        'page'     => $page,
+        'paginate' => true,
+        'orderby'  => 'date',
+        'order'    => 'DESC',
+        'status'   => ($status === 'any' || $status === '') ? ['publish', 'draft', 'pending', 'private'] : [$status],
+    ];
+
+    if ($category !== '') {
+        if (is_numeric($category)) {
+            $term = get_term(absint($category), 'product_cat');
+            if ($term && !is_wp_error($term)) {
+                $args['category'] = [$term->slug];
+            }
+        } else {
+            $args['category'] = [$category];
+        }
+    }
+
+    if (in_array($stock_status, ['instock', 'outofstock', 'onbackorder'], true)) {
+        $args['stock_status'] = $stock_status;
+    }
+
+    if (in_array($type, ['simple', 'variable'], true)) {
+        $args['type'] = $type;
+    }
+
+    if ($search !== '') {
+        // Also resolve direct SKU match so searching by SKU always finds the item
+        $sku_product_id = wc_get_product_id_by_sku($search);
+        if ($sku_product_id > 0) {
+            $sku_product = wc_get_product($sku_product_id);
+            if ($sku_product && $sku_product->is_type('variation') && $sku_product->get_parent_id()) {
+                $sku_product_id = $sku_product->get_parent_id();
+            }
+            $args['include'] = [$sku_product_id];
+        } else {
+            $args['s'] = $search;
+        }
+    }
+
+    $result = wc_get_products($args);
+    $items  = array_map(function ($product) {
+        return headless_admin_serialize_product($product, false);
+    }, $result->products ?? []);
+
+    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+
+    return new WP_REST_Response([
+        'items'       => $items,
+        'total'       => (int) ($result->total ?? 0),
+        'total_pages' => (int) ($result->max_num_pages ?? 1),
+        'page'        => $page,
+        'per_page'    => $per_page,
+        'currency'    => $currency,
+    ], 200);
+}
+
+/**
+ * Get single product details (including attributes & variations).
+ */
+function headless_admin_get_product(WP_REST_Request $request) {
+    $id      = absint($request['id']);
+    $product = wc_get_product($id);
+
+    if (!$product || $product->get_status() === 'trash') {
+        return new WP_REST_Response([
+            'code'    => 'not_found',
+            'message' => 'محصول مورد نظر یافت نشد',
+        ], 404);
+    }
+
+    return new WP_REST_Response([
+        'product'  => headless_admin_serialize_product($product, true),
+        'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
+    ], 200);
+}
+
+/**
+ * Create a new Simple or Variable product.
+ */
+function headless_admin_create_product(WP_REST_Request $request) {
+    $params = $request->get_json_params() ?: [];
+    $name   = sanitize_text_field(trim((string) ($params['name'] ?? '')));
+    $type   = sanitize_key((string) ($params['type'] ?? 'simple'));
+
+    if ($name === '') {
+        return new WP_REST_Response([
+            'code'    => 'missing_name',
+            'message' => 'نام محصول الزامی است',
+        ], 400);
+    }
+
+    if (!in_array($type, ['simple', 'variable'], true)) {
+        $type = 'simple';
+    }
+
+    $product = ($type === 'variable') ? new WC_Product_Variable() : new WC_Product_Simple();
+    $res = headless_admin_apply_and_save_product($product, $params, true);
+
+    if (is_wp_error($res)) {
+        $err_data = $res->get_error_data();
+        return new WP_REST_Response([
+            'code'    => $res->get_error_code(),
+            'message' => $res->get_error_message(),
+        ], is_array($err_data) && isset($err_data['status']) ? $err_data['status'] : 400);
+    }
+
+    return new WP_REST_Response([
+        'product'  => headless_admin_serialize_product($res, true),
+        'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
+    ], 201);
+}
+
+/**
+ * Update existing product (supports partial quick-edit and full edit with variations).
+ */
+function headless_admin_update_product(WP_REST_Request $request) {
+    $id      = absint($request['id']);
+    $product = wc_get_product($id);
+
+    if (!$product || $product->get_status() === 'trash') {
+        return new WP_REST_Response([
+            'code'    => 'not_found',
+            'message' => 'محصول مورد نظر یافت نشد',
+        ], 404);
+    }
+
+    $params      = $request->get_json_params() ?: [];
+    $target_type = isset($params['type']) ? sanitize_key((string) $params['type']) : $product->get_type();
+
+    if (in_array($target_type, ['simple', 'variable'], true) && $target_type !== $product->get_type()) {
+        wp_set_object_terms($id, $target_type, 'product_type');
+        wc_delete_product_transients($id);
+        $product = wc_get_product($id);
+    }
+
+    $res = headless_admin_apply_and_save_product($product, $params, false);
+    if (is_wp_error($res)) {
+        $err_data = $res->get_error_data();
+        return new WP_REST_Response([
+            'code'    => $res->get_error_code(),
+            'message' => $res->get_error_message(),
+        ], is_array($err_data) && isset($err_data['status']) ? $err_data['status'] : 400);
+    }
+
+    return new WP_REST_Response([
+        'product'  => headless_admin_serialize_product($res, true),
+        'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
+    ], 200);
+}
+
+/**
+ * Trash (or permanently delete with force=1) a product.
+ */
+function headless_admin_delete_product(WP_REST_Request $request) {
+    $id      = absint($request['id']);
+    $force   = ($request->get_param('force') === '1' || $request->get_param('force') === 'true');
+    $product = wc_get_product($id);
+
+    if (!$product) {
+        return new WP_REST_Response([
+            'code'    => 'not_found',
+            'message' => 'محصول مورد نظر یافت نشد',
+        ], 404);
+    }
+
+    $deleted = $product->delete($force);
+    if (!$deleted) {
+        return new WP_REST_Response([
+            'code'    => 'delete_failed',
+            'message' => 'حذف محصول انجام نشد',
+        ], 500);
+    }
+
+    return new WP_REST_Response([
+        'deleted' => true,
+        'id'      => $id,
+    ], 200);
+}
+
+/**
+ * Shared product save logic (handles SKU validation, categories, media, attributes & variations).
+ */
+function headless_admin_apply_and_save_product(WC_Product $product, array $params, bool $is_create) {
+    $existing_id = $product->get_id();
+
+    if (array_key_exists('name', $params)) {
+        $name = sanitize_text_field(trim((string) $params['name']));
+        if ($name === '') {
+            return new WP_Error('invalid_name', 'نام محصول نمی‌تواند خالی باشد', ['status' => 400]);
+        }
+        $product->set_name($name);
+    }
+
+    if (array_key_exists('slug', $params)) {
+        $slug = sanitize_title((string) $params['slug']);
+        if ($slug !== '') {
+            $product->set_slug($slug);
+        }
+    }
+
+    if (array_key_exists('sku', $params)) {
+        $sku = sanitize_text_field(trim((string) $params['sku']));
+        if ($sku !== '') {
+            $owner_id = wc_get_product_id_by_sku($sku);
+            if ($owner_id && (int) $owner_id !== (int) $existing_id) {
+                return new WP_Error('duplicate_sku', 'این کد کالا (SKU) قبلاً برای محصول دیگری ثبت شده است', ['status' => 400]);
+            }
+        }
+        $product->set_sku($sku);
+    } elseif ($is_create && $product->get_sku() === '') {
+        // Generate clean fallback SKU because the storefront product route resolves by SKU
+        $product->set_sku('SKU-' . strtoupper(substr(md5(uniqid('', true)), 0, 8)));
+    }
+
+    if (array_key_exists('status', $params)) {
+        $status = sanitize_key((string) $params['status']);
+        if (in_array($status, ['publish', 'draft', 'pending', 'private'], true)) {
+            $product->set_status($status);
+        }
+    } elseif ($is_create) {
+        $product->set_status('publish');
+    }
+
+    if (array_key_exists('featured', $params)) {
+        $product->set_featured((bool) $params['featured']);
+    }
+
+    if (array_key_exists('description', $params)) {
+        $product->set_description(wp_kses_post((string) $params['description']));
+    }
+
+    if (array_key_exists('short_description', $params)) {
+        $product->set_short_description(wp_kses_post((string) $params['short_description']));
+    }
+
+    if (array_key_exists('category_ids', $params) && is_array($params['category_ids'])) {
+        $cat_ids = array_values(array_filter(array_map('absint', $params['category_ids'])));
+        $product->set_category_ids($cat_ids);
+    }
+
+    if (array_key_exists('image_id', $params)) {
+        $img_id = absint($params['image_id']);
+        $product->set_image_id($img_id > 0 ? $img_id : '');
+    }
+
+    if (array_key_exists('gallery_image_ids', $params) && is_array($params['gallery_image_ids'])) {
+        $gallery_ids = array_values(array_filter(array_map('absint', $params['gallery_image_ids'])));
+        $product->set_gallery_image_ids($gallery_ids);
+    }
+
+    // Simple product pricing & inventory (also safe if quick-editing)
+    if ($product->is_type('simple')) {
+        if (array_key_exists('regular_price', $params)) {
+            $reg = ($params['regular_price'] === '' || $params['regular_price'] === null) ? '' : (string) max(0, floatval($params['regular_price']));
+            $product->set_regular_price($reg);
+        }
+        if (array_key_exists('sale_price', $params)) {
+            $sale = ($params['sale_price'] === '' || $params['sale_price'] === null || floatval($params['sale_price']) <= 0)
+                ? ''
+                : (string) floatval($params['sale_price']);
+            $effective_reg = array_key_exists('regular_price', $params)
+                ? floatval($params['regular_price'])
+                : floatval($product->get_regular_price());
+            if ($sale !== '' && $effective_reg > 0 && floatval($sale) >= $effective_reg) {
+                return new WP_Error('invalid_sale_price', 'قیمت فروش ویژه باید کمتر از قیمت عادی باشد', ['status' => 400]);
+            }
+            $product->set_sale_price($sale);
+        }
+        if (array_key_exists('manage_stock', $params)) {
+            $product->set_manage_stock((bool) $params['manage_stock']);
+        }
+        if (array_key_exists('stock_quantity', $params) && $params['stock_quantity'] !== '' && $params['stock_quantity'] !== null) {
+            $qty = max(0, intval($params['stock_quantity']));
+            $product->set_stock_quantity($qty);
+            $product->set_stock_status($qty > 0 ? 'instock' : 'outofstock');
+        } elseif (array_key_exists('stock_status', $params)) {
+            $ss = sanitize_key((string) $params['stock_status']);
+            if (in_array($ss, ['instock', 'outofstock', 'onbackorder'], true)) {
+                $product->set_stock_status($ss);
+            }
+        }
+    }
+
+    // Variable product attributes
+    if ($product->is_type('variable') && array_key_exists('attributes', $params) && is_array($params['attributes'])) {
+        $wc_attributes = [];
+        $position = 0;
+
+        foreach ($params['attributes'] as $attr_input) {
+            if (!is_array($attr_input)) {
+                continue;
+            }
+            $raw_name = trim((string) ($attr_input['name'] ?? ''));
+            $raw_slug = trim((string) ($attr_input['slug'] ?? ''));
+            $options  = array_values(array_filter(array_map(function ($opt) {
+                return sanitize_text_field(trim((string) $opt));
+            }, (array) ($attr_input['options'] ?? []))));
+
+            if (($raw_name === '' && $raw_slug === '') || empty($options)) {
+                continue;
+            }
+
+            $attr = new WC_Product_Attribute();
+            $taxonomy_name = $raw_slug !== '' ? $raw_slug : $raw_name;
+            $tax_id = function_exists('wc_attribute_taxonomy_id_by_name') ? wc_attribute_taxonomy_id_by_name($taxonomy_name) : 0;
+
+            if ($tax_id > 0) {
+                $full_taxonomy = taxonomy_exists($taxonomy_name) ? $taxonomy_name : wc_attribute_taxonomy_name($taxonomy_name);
+                $term_ids = [];
+                foreach ($options as $opt_name) {
+                    $term = get_term_by('name', $opt_name, $full_taxonomy);
+                    if (!$term) {
+                        $term = get_term_by('slug', sanitize_title($opt_name), $full_taxonomy);
+                    }
+                    if (!$term) {
+                        $inserted = wp_insert_term($opt_name, $full_taxonomy);
+                        if (!is_wp_error($inserted) && !empty($inserted['term_id'])) {
+                            $term_ids[] = (int) $inserted['term_id'];
+                        }
+                    } else {
+                        $term_ids[] = (int) $term->term_id;
+                    }
+                }
+                $attr->set_id($tax_id);
+                $attr->set_name($full_taxonomy);
+                $attr->set_options($term_ids);
+            } else {
+                $attr->set_id(0);
+                $attr->set_name(sanitize_text_field($raw_name ?: $raw_slug));
+                $attr->set_options($options);
+            }
+
+            $attr->set_position($position++);
+            $attr->set_visible(true);
+            $attr->set_variation(true);
+            $wc_attributes[] = $attr;
+        }
+
+        $product->set_attributes($wc_attributes);
+    }
+
+    // Pre-validate variations before saving parent product to avoid partial writes
+    if ($target_type_check = ($product->is_type('variable') && array_key_exists('variations', $params) && is_array($params['variations']))) {
+        $seen_v_skus = [];
+        foreach ($params['variations'] as $var_input) {
+            if (!is_array($var_input)) {
+                continue;
+            }
+            $v_id  = absint($var_input['id'] ?? 0);
+            $v_sku = sanitize_text_field(trim((string) ($var_input['sku'] ?? '')));
+            if ($v_sku !== '') {
+                if (in_array(strtolower($v_sku), $seen_v_skus, true)) {
+                    return new WP_Error('duplicate_variation_sku', 'کد SKU تنوع («' . $v_sku . '») در لیست تکراری است', ['status' => 400]);
+                }
+                $seen_v_skus[] = strtolower($v_sku);
+                $sku_owner = wc_get_product_id_by_sku($v_sku);
+                if ($sku_owner && (int) $sku_owner !== $v_id) {
+                    return new WP_Error('duplicate_variation_sku', 'کد SKU تنوع («' . $v_sku . '») قبلاً ثبت شده است', ['status' => 400]);
+                }
+            }
+            $v_reg  = isset($var_input['regular_price']) && $var_input['regular_price'] !== '' ? floatval($var_input['regular_price']) : 0;
+            $v_sale = isset($var_input['sale_price']) && $var_input['sale_price'] !== '' ? floatval($var_input['sale_price']) : 0;
+            if ($v_sale > 0 && $v_reg > 0 && $v_sale >= $v_reg) {
+                return new WP_Error('invalid_variation_sale_price', 'قیمت فروش ویژه تنوع باید کمتر از قیمت عادی آن باشد', ['status' => 400]);
+            }
+        }
+    }
+
+    $product_id = $product->save();
+    if (!$product_id) {
+        return new WP_Error('save_failed', 'خطا در ذخیره‌سازی محصول در ووکامرس', ['status' => 500]);
+    }
+
+    // Save variations if provided for variable products
+    if ($product->is_type('variable') && array_key_exists('variations', $params) && is_array($params['variations'])) {
+        $existing_child_ids = $product->get_children();
+        $kept_child_ids = [];
+
+        foreach ($params['variations'] as $var_input) {
+            if (!is_array($var_input)) {
+                continue;
+            }
+            $var_id = absint($var_input['id'] ?? 0);
+            $variation = ($var_id > 0 && in_array($var_id, $existing_child_ids, true))
+                ? new WC_Product_Variation($var_id)
+                : new WC_Product_Variation();
+
+            $variation->set_parent_id($product_id);
+            $variation->set_status('publish');
+
+            if (array_key_exists('sku', $var_input)) {
+                $v_sku = sanitize_text_field(trim((string) $var_input['sku']));
+                if ($v_sku !== '') {
+                    $sku_owner = wc_get_product_id_by_sku($v_sku);
+                    if ($sku_owner && (int) $sku_owner !== (int) $variation->get_id()) {
+                        return new WP_Error('duplicate_variation_sku', 'کد SKU تنوع («' . $v_sku . '») تکراری است', ['status' => 400]);
+                    }
+                }
+                $variation->set_sku($v_sku);
+            }
+
+            if (array_key_exists('regular_price', $var_input)) {
+                $v_reg = ($var_input['regular_price'] === '' || $var_input['regular_price'] === null) ? '' : (string) max(0, floatval($var_input['regular_price']));
+                $variation->set_regular_price($v_reg);
+            }
+            if (array_key_exists('sale_price', $var_input)) {
+                $v_sale = ($var_input['sale_price'] === '' || $var_input['sale_price'] === null || floatval($var_input['sale_price']) <= 0)
+                    ? ''
+                    : (string) floatval($var_input['sale_price']);
+                $v_effective_reg = array_key_exists('regular_price', $var_input)
+                    ? floatval($var_input['regular_price'])
+                    : floatval($variation->get_regular_price());
+                if ($v_sale !== '' && $v_effective_reg > 0 && floatval($v_sale) >= $v_effective_reg) {
+                    return new WP_Error('invalid_variation_sale_price', 'قیمت فروش ویژه تنوع باید کمتر از قیمت عادی آن باشد', ['status' => 400]);
+                }
+                $variation->set_sale_price($v_sale);
+            }
+            if (array_key_exists('manage_stock', $var_input)) {
+                $variation->set_manage_stock((bool) $var_input['manage_stock']);
+            }
+            if (array_key_exists('stock_quantity', $var_input) && $var_input['stock_quantity'] !== '' && $var_input['stock_quantity'] !== null) {
+                $v_qty = max(0, intval($var_input['stock_quantity']));
+                $variation->set_stock_quantity($v_qty);
+                $variation->set_stock_status($v_qty > 0 ? 'instock' : 'outofstock');
+            } elseif (array_key_exists('stock_status', $var_input)) {
+                $v_ss = sanitize_key((string) $var_input['stock_status']);
+                if (in_array($v_ss, ['instock', 'outofstock', 'onbackorder'], true)) {
+                    $variation->set_stock_status($v_ss);
+                }
+            }
+            if (array_key_exists('image_id', $var_input)) {
+                $v_img = absint($var_input['image_id']);
+                $variation->set_image_id($v_img > 0 ? $v_img : '');
+            }
+
+            if (array_key_exists('attributes', $var_input) && is_array($var_input['attributes'])) {
+                $mapped_attrs = [];
+                foreach ($var_input['attributes'] as $attr_key => $attr_val) {
+                    $decoded_key = urldecode((string) $attr_key);
+                    $clean_key   = sanitize_title($decoded_key);
+                    $val_str     = sanitize_text_field(trim((string) $attr_val));
+                    if (taxonomy_exists($decoded_key)) {
+                        $term = get_term_by('name', $val_str, $decoded_key) ?: get_term_by('slug', sanitize_title($val_str), $decoded_key);
+                        $mapped_attrs[$decoded_key] = $term ? $term->slug : sanitize_title($val_str);
+                    } elseif (taxonomy_exists('pa_' . $clean_key)) {
+                        $tax = 'pa_' . $clean_key;
+                        $term = get_term_by('name', $val_str, $tax) ?: get_term_by('slug', sanitize_title($val_str), $tax);
+                        $mapped_attrs[$tax] = $term ? $term->slug : sanitize_title($val_str);
+                    } else {
+                        $mapped_attrs[$clean_key] = $val_str;
+                    }
+                }
+                $variation->set_attributes($mapped_attrs);
+            }
+
+            $saved_var_id = $variation->save();
+            if ($saved_var_id) {
+                $kept_child_ids[] = (int) $saved_var_id;
+            }
+        }
+
+        if (!empty($params['sync_variations'])) {
+            foreach ($existing_child_ids as $old_id) {
+                if (!in_array((int) $old_id, $kept_child_ids, true)) {
+                    $old_var = wc_get_product($old_id);
+                    if ($old_var) {
+                        $old_var->delete(true);
+                    }
+                }
+            }
+        }
+
+        WC_Product_Variable::sync($product_id);
+    }
+
+    wc_delete_product_transients($product_id);
+    return wc_get_product($product_id);
+}
+
+/**
+ * Serialize WC_Product into clean admin DTO.
+ */
+function headless_admin_serialize_product(WC_Product $product, bool $with_details = false): array {
+    $image_id = (int) $product->get_image_id();
+    $image    = $image_id ? [
+        'id'  => $image_id,
+        'url' => wp_get_attachment_image_url($image_id, 'woocommerce_thumbnail') ?: wp_get_attachment_url($image_id),
+    ] : null;
+
+    $gallery = [];
+    foreach ($product->get_gallery_image_ids() as $gid) {
+        $gid = (int) $gid;
+        $url = wp_get_attachment_image_url($gid, 'woocommerce_thumbnail') ?: wp_get_attachment_url($gid);
+        if ($url) {
+            $gallery[] = ['id' => $gid, 'url' => $url];
+        }
+    }
+
+    $cats = [];
+    foreach (wp_get_post_terms($product->get_id(), 'product_cat') as $term) {
+        if (!is_wp_error($term)) {
+            $cats[] = [
+                'id'   => (int) $term->term_id,
+                'name' => $term->name,
+                'slug' => urldecode($term->slug),
+            ];
+        }
+    }
+
+    $data = [
+        'id'            => (int) $product->get_id(),
+        'type'          => $product->get_type(),
+        'name'          => $product->get_name(),
+        'slug'          => urldecode($product->get_slug()),
+        'sku'           => $product->get_sku(),
+        'status'        => $product->get_status(),
+        'featured'      => (bool) $product->is_featured(),
+        'regular_price' => $product->get_regular_price(),
+        'sale_price'    => $product->get_sale_price(),
+        'price'         => $product->get_price(),
+        'manage_stock'  => (bool) $product->managing_stock(),
+        'stock_quantity'=> $product->get_stock_quantity(),
+        'stock_status'  => $product->get_stock_status(),
+        'categories'    => $cats,
+        'image'         => $image,
+        'gallery'       => $gallery,
+        'date_modified' => $product->get_date_modified() ? $product->get_date_modified()->date('c') : null,
+    ];
+
+    if ($product->is_type('variable')) {
+        $child_ids = $product->get_children();
+        $data['variation_count'] = count($child_ids);
+        $data['min_price'] = $product->get_variation_price('min', false);
+        $data['max_price'] = $product->get_variation_price('max', false);
+    }
+
+    if ($with_details) {
+        $data['short_description'] = $product->get_short_description();
+        $data['description']       = $product->get_description();
+
+        if ($product->is_type('variable')) {
+            $attrs = [];
+            foreach ($product->get_attributes() as $attr) {
+                $opts = [];
+                if ($attr->is_taxonomy()) {
+                    foreach ($attr->get_terms() as $t) {
+                        $opts[] = $t->name;
+                    }
+                    $label = wc_attribute_label($attr->get_name());
+                    $slug  = $attr->get_name();
+                } else {
+                    $opts  = array_values((array) $attr->get_options());
+                    $label = $attr->get_name();
+                    $slug  = sanitize_title($attr->get_name());
+                }
+                $attrs[] = [
+                    'name'    => $label,
+                    'slug'    => urldecode((string) $slug),
+                    'options' => $opts,
+                ];
+            }
+            $data['attributes'] = $attrs;
+
+            $variations = [];
+            foreach ($product->get_children() as $vid) {
+                $v = wc_get_product($vid);
+                if (!$v || !($v instanceof WC_Product_Variation)) {
+                    continue;
+                }
+                $v_attrs = [];
+                foreach ($v->get_attributes() as $a_key => $a_val) {
+                    if (taxonomy_exists($a_key)) {
+                        $term = get_term_by('slug', $a_val, $a_key);
+                        $v_attrs[$a_key] = $term ? $term->name : urldecode((string) $a_val);
+                    } else {
+                        $v_attrs[$a_key] = (string) $a_val;
+                    }
+                }
+                $v_img_id = (int) $v->get_image_id();
+                $variations[] = [
+                    'id'             => (int) $v->get_id(),
+                    'sku'            => $v->get_sku(),
+                    'regular_price'  => $v->get_regular_price(),
+                    'sale_price'     => $v->get_sale_price(),
+                    'price'          => $v->get_price(),
+                    'manage_stock'   => (bool) $v->managing_stock(),
+                    'stock_quantity' => $v->get_stock_quantity(),
+                    'stock_status'   => $v->get_stock_status(),
+                    'image'          => $v_img_id ? [
+                        'id'  => $v_img_id,
+                        'url' => wp_get_attachment_image_url($v_img_id, 'woocommerce_thumbnail') ?: wp_get_attachment_url($v_img_id),
+                    ] : null,
+                    'attributes'     => $v_attrs,
+                ];
+            }
+            $data['variations'] = $variations;
+        }
+    }
+
+    return $data;
+}
+
+/**
+ * List orders with status tabs and search (order ID, customer name, phone).
+ */
+function headless_admin_list_orders(WP_REST_Request $request) {
+    $page     = max(1, absint($request->get_param('page') ?: 1));
+    $per_page = min(50, max(1, absint($request->get_param('per_page') ?: 20)));
+    $status   = sanitize_key((string) ($request->get_param('status') ?? 'any'));
+    $search   = sanitize_text_field(trim((string) ($request->get_param('search') ?? '')));
+
+    $args = [
+        'limit'    => $per_page,
+        'page'     => $page,
+        'paginate' => true,
+        'orderby'  => 'date',
+        'order'    => 'DESC',
+    ];
+
+    if ($status !== '' && $status !== 'any') {
+        $args['status'] = [$status];
+    } else {
+        $args['status'] = ['processing', 'completed', 'on-hold', 'pending', 'cancelled', 'failed', 'refunded'];
+    }
+
+    if ($search !== '') {
+        // Normalize Persian/Arabic digits for numeric order ID or phone lookup
+        $persian = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+        $arabic  = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+        $english = ['0','1','2','3','4','5','6','7','8','9'];
+        $clean   = str_replace($arabic, $english, str_replace($persian, $english, $search));
+
+        if (ctype_digit($clean) && strlen($clean) <= 24) {
+            $direct_order = (strlen($clean) <= 8) ? wc_get_order(absint($clean)) : null;
+            if ($direct_order && $direct_order->get_status() !== 'trash') {
+                $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+                return new WP_REST_Response([
+                    'items'         => [headless_admin_serialize_order_summary($direct_order)],
+                    'total'         => 1,
+                    'total_pages'   => 1,
+                    'page'          => 1,
+                    'per_page'      => $per_page,
+                    'status_counts' => headless_admin_order_status_counts(),
+                    'currency'      => $currency,
+                ], 200);
+            }
+
+            // Fallback: match postal tracking barcode if longer numeric code
+            if (strlen($clean) >= 10 && !preg_match('/^0?9\d{9}$/', $clean)) {
+                $args['meta_key']   = '_post_tracking_code';
+                $args['meta_value'] = $clean;
+            }
+        }
+
+        if (preg_match('/^0?9\d{9}$/', $clean)) {
+            $phone = (strlen($clean) === 10) ? '0' . $clean : $clean;
+            $args['billing_phone'] = $phone;
+        } elseif (empty($args['meta_key'])) {
+            $args['s'] = $search;
+        }
+    }
+
+    $result = wc_get_orders($args);
+    $items  = array_map('headless_admin_serialize_order_summary', $result->orders ?? []);
+    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+
+    return new WP_REST_Response([
+        'items'         => $items,
+        'total'         => (int) ($result->total ?? 0),
+        'total_pages'   => (int) ($result->max_num_pages ?? 1),
+        'page'          => $page,
+        'per_page'      => $per_page,
+        'status_counts' => headless_admin_order_status_counts(),
+        'currency'      => $currency,
+    ], 200);
+}
+
+function headless_admin_order_status_counts(): array {
+    $keys = ['processing', 'completed', 'on-hold', 'pending', 'cancelled', 'failed', 'refunded'];
+    $counts = [];
+    $all = 0;
+    foreach ($keys as $k) {
+        $c = function_exists('wc_orders_count') ? (int) wc_orders_count($k) : 0;
+        $counts[$k] = $c;
+        $all += $c;
+    }
+    $counts['any'] = $all;
+    return $counts;
+}
+
+/**
+ * Get full details of a single order.
+ */
+function headless_admin_get_order(WP_REST_Request $request) {
+    $id    = absint($request['id']);
+    $order = wc_get_order($id);
+
+    if (!$order || $order->get_status() === 'trash') {
+        return new WP_REST_Response([
+            'code'    => 'not_found',
+            'message' => 'سفارش مورد نظر یافت نشد',
+        ], 404);
+    }
+
+    return new WP_REST_Response([
+        'order'    => headless_admin_serialize_order_detail($order),
+        'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
+    ], 200);
+}
+
+/**
+ * Update order status and/or postal tracking code (_post_tracking_code).
+ */
+function headless_admin_update_order(WP_REST_Request $request) {
+    $id    = absint($request['id']);
+    $order = wc_get_order($id);
+
+    if (!$order || $order->get_status() === 'trash') {
+        return new WP_REST_Response([
+            'code'    => 'not_found',
+            'message' => 'سفارش مورد نظر یافت نشد',
+        ], 404);
+    }
+
+    $params = $request->get_json_params() ?: [];
+    $changed = false;
+
+    if (array_key_exists('post_tracking_code', $params)) {
+        $tracking_code = sanitize_text_field(trim((string) $params['post_tracking_code']));
+        $order->update_meta_data('_post_tracking_code', $tracking_code);
+        $changed = true;
+    }
+
+    if (array_key_exists('status', $params) && $params['status'] !== '') {
+        $target_status = preg_replace('/^wc-/', '', sanitize_key((string) $params['status']));
+        $valid_statuses = array_map(function ($k) {
+            return preg_replace('/^wc-/', '', $k);
+        }, array_keys(wc_get_order_statuses()));
+
+        if (!in_array($target_status, $valid_statuses, true)) {
+            return new WP_REST_Response([
+                'code'    => 'invalid_status',
+                'message' => 'وضعیت سفارش نامعتبر است',
+            ], 400);
+        }
+
+        $status_note = sanitize_textarea_field(trim((string) ($params['note'] ?? '')));
+        if ($target_status !== $order->get_status()) {
+            $order->update_status($target_status, $status_note !== '' ? $status_note : 'تغییر وضعیت از پنل مدیریت', true);
+            $changed = true;
+        }
+    }
+
+    if ($changed) {
+        $order->save();
+    }
+
+    return new WP_REST_Response([
+        'order'    => headless_admin_serialize_order_detail(wc_get_order($id)),
+        'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
+    ], 200);
+}
+
+/**
+ * Add an order note (private or customer-visible).
+ */
+function headless_admin_add_order_note(WP_REST_Request $request) {
+    $id    = absint($request['id']);
+    $order = wc_get_order($id);
+
+    if (!$order || $order->get_status() === 'trash') {
+        return new WP_REST_Response([
+            'code'    => 'not_found',
+            'message' => 'سفارش مورد نظر یافت نشد',
+        ], 404);
+    }
+
+    $params = $request->get_json_params() ?: [];
+    $note   = sanitize_textarea_field(trim((string) ($params['note'] ?? '')));
+    $is_customer = !empty($params['is_customer_note']);
+
+    if ($note === '') {
+        return new WP_REST_Response([
+            'code'    => 'empty_note',
+            'message' => 'متن یادداشت نمی‌تواند خالی باشد',
+        ], 400);
+    }
+
+    $order->add_order_note($note, $is_customer ? 1 : 0, true);
+    $order->save();
+
+    return new WP_REST_Response([
+        'order'    => headless_admin_serialize_order_detail(wc_get_order($id)),
+        'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
+    ], 201);
+}
+
+function headless_admin_serialize_order_summary(WC_Order $order): array {
+    $item_count = 0;
+    foreach ($order->get_items() as $item) {
+        $item_count += (int) $item->get_quantity();
+    }
+
+    return [
+        'id'                 => (int) $order->get_id(),
+        'number'             => $order->get_order_number(),
+        'status'             => $order->get_status(),
+        'total'              => $order->get_total(),
+        'item_count'         => $item_count,
+        'date_created'       => $order->get_date_created() ? $order->get_date_created()->date('c') : null,
+        'customer_name'      => trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name()),
+        'phone'              => $order->get_billing_phone(),
+        'state'              => $order->get_shipping_state() ?: $order->get_billing_state(),
+        'city'               => $order->get_shipping_city() ?: $order->get_billing_city(),
+        'transaction_id'     => $order->get_transaction_id() ?: null,
+        'post_tracking_code' => (string) $order->get_meta('_post_tracking_code'),
+    ];
+}
+
+function headless_admin_serialize_order_detail(WC_Order $order): array {
+    $items = [];
+    foreach ($order->get_items() as $item) {
+        if (!($item instanceof WC_Order_Item_Product)) {
+            continue;
+        }
+        $product = $item->get_product();
+        $img_url = null;
+        $sku     = null;
+        if ($product) {
+            $sku = $product->get_sku();
+            $img_id = $product->get_image_id();
+            if ($img_id) {
+                $img_url = wp_get_attachment_image_url($img_id, 'woocommerce_thumbnail') ?: wp_get_attachment_url($img_id);
+            }
+        }
+        $meta_formatted = [];
+        foreach ($item->get_formatted_meta_data('_', true) as $meta) {
+            $meta_formatted[] = [
+                'key'   => wp_strip_all_tags($meta->display_key),
+                'value' => wp_strip_all_tags($meta->display_value),
+            ];
+        }
+        $items[] = [
+            'id'           => (int) $item->get_id(),
+            'product_id'   => (int) $item->get_product_id(),
+            'variation_id' => (int) $item->get_variation_id(),
+            'name'         => $item->get_name(),
+            'sku'          => $sku,
+            'quantity'     => (int) $item->get_quantity(),
+            'subtotal'     => $item->get_subtotal(),
+            'total'        => $item->get_total(),
+            'image'        => $img_url,
+            'attributes'   => $meta_formatted,
+        ];
+    }
+
+    $notes = [];
+    if (function_exists('wc_get_order_notes')) {
+        foreach (wc_get_order_notes(['order_id' => $order->get_id(), 'order' => 'DESC']) as $n) {
+            $notes[] = [
+                'id'               => (int) $n->id,
+                'content'          => wp_strip_all_tags($n->content),
+                'date_created'     => $n->date_created ? $n->date_created->date('c') : null,
+                'customer_note'    => (bool) $n->customer_note,
+                'added_by'         => $n->added_by,
+            ];
+        }
+    }
+
+    return [
+        'id'                   => (int) $order->get_id(),
+        'number'               => $order->get_order_number(),
+        'status'               => $order->get_status(),
+        'currency'             => $order->get_currency(),
+        'total'                => $order->get_total(),
+        'subtotal'             => (string) $order->get_subtotal(),
+        'shipping_total'       => (string) $order->get_shipping_total(),
+        'discount_total'       => (string) $order->get_discount_total(),
+        'date_created'         => $order->get_date_created() ? $order->get_date_created()->date('c') : null,
+        'date_modified'        => $order->get_date_modified() ? $order->get_date_modified()->date('c') : null,
+        'payment_method'       => $order->get_payment_method(),
+        'payment_method_title' => $order->get_payment_method_title(),
+        'transaction_id'       => $order->get_transaction_id() ?: null,
+        'bitpay_id_get'        => (string) $order->get_meta('_bitpay_id_get'),
+        'post_tracking_code'   => (string) $order->get_meta('_post_tracking_code'),
+        'customer_note'        => $order->get_customer_note(),
+        'billing'              => [
+            'first_name' => $order->get_billing_first_name(),
+            'last_name'  => $order->get_billing_last_name(),
+            'phone'      => $order->get_billing_phone(),
+            'email'      => $order->get_billing_email(),
+            'state'      => $order->get_billing_state(),
+            'city'       => $order->get_billing_city(),
+            'address_1'  => $order->get_billing_address_1(),
+            'postcode'   => $order->get_billing_postcode(),
+        ],
+        'shipping'             => [
+            'first_name' => $order->get_shipping_first_name(),
+            'last_name'  => $order->get_shipping_last_name(),
+            'phone'      => $order->get_shipping_phone(),
+            'state'      => $order->get_shipping_state(),
+            'city'       => $order->get_shipping_city(),
+            'address_1'  => $order->get_shipping_address_1(),
+            'postcode'   => $order->get_shipping_postcode(),
+        ],
+        'line_items'           => $items,
+        'notes'                => $notes,
+    ];
+}

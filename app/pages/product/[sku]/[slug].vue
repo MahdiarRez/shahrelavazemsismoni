@@ -75,6 +75,17 @@ watchEffect(() => {
 
 const hasVariations = computed(() => sortedVariations.value.length > 0);
 
+const displayRegularPrice = computed(
+	() => selectedVariation.value?.regularPrice || product.value?.regularPrice,
+);
+
+const displaySalePrice = computed(() => {
+	if (selectedVariation.value) {
+		return selectedVariation.value.salePrice || null;
+	}
+	return product.value?.salePrice || null;
+});
+
 const isAvailable = computed(() => {
 	if (hasVariations.value) {
 		return (
@@ -202,60 +213,62 @@ const onAddToCart = () => {
 							{{ product.productCategories?.nodes[0]?.name }}
 						</NuxtLink>
 						<ProductPrice
-							:sale-price="product?.salePrice"
-							:regular-price="product?.regularPrice" />
+							:sale-price="displaySalePrice"
+							:regular-price="displayRegularPrice" />
 					</div>
 
 					<div
 						class="pb-4 px-3 lg:px-0 border-b border-[#efefef] dark:border-[#262626]">
-						<div
-							v-if="selectedVariation?.attributes?.nodes?.length"
-							class="text-sm font-semibold leading-5 opacity-50 flex flex-row gap-1 justify-start">
-							{{ $t("product.size") }} :
-							<div>
-								{{
-									selectedVariation.attributes.nodes
-										.map((attr) => attr.value)
-										.join(", ")
-								}}
-							</div>
-						</div>
-						<div class="flex gap-2 mt-2 mb-4 flex-wrap">
-							<label
-								class="py-1.5 px-3.5 rounded-full cursor-pointer select-varitaion border-2 border-[#9b9b9b] dark:border-[#8c8c8c] transition-all duration-200"
-								v-for="variation in sortedVariations"
-								:key="variation.databaseId"
-								:class="[
-									variation.stockStatus === 'OUT_OF_STOCK'
-										? 'disabled'
-										: '',
-									selectedVariation?.databaseId ===
-									variation.databaseId
-										? 'selected-varitaion'
-										: '',
-								]">
-								<input
-									type="radio"
-									class="hidden"
-									name="variation"
-									:value="variation"
-									:disabled="
-										variation.stockStatus === 'OUT_OF_STOCK'
-									"
-									v-model="selectedVariation" />
-								<span
-									class="font-semibold uppercase"
-									:title="`Color: ${variation.attributes.nodes
-										?.map((attr) => attr.value)
-										.join(', ')}`">
+						<template v-if="hasVariations">
+							<div
+								v-if="selectedVariation?.attributes?.nodes?.length"
+								class="text-sm font-semibold leading-5 opacity-50 flex flex-row gap-1 justify-start">
+								{{ $t("product.size") }} :
+								<div>
 									{{
-										variation.attributes.nodes
-											?.map((attr) => attr.value)
+										selectedVariation.attributes.nodes
+											.map((attr) => attr.value)
 											.join(", ")
 									}}
-								</span>
-							</label>
-						</div>
+								</div>
+							</div>
+							<div class="flex gap-2 mt-2 mb-4 flex-wrap">
+								<label
+									class="py-1.5 px-3.5 rounded-full cursor-pointer select-varitaion border-2 border-[#9b9b9b] dark:border-[#8c8c8c] transition-all duration-200"
+									v-for="variation in sortedVariations"
+									:key="variation.databaseId"
+									:class="[
+										variation.stockStatus === 'OUT_OF_STOCK'
+											? 'disabled'
+											: '',
+										selectedVariation?.databaseId ===
+										variation.databaseId
+											? 'selected-varitaion'
+											: '',
+									]">
+									<input
+										type="radio"
+										class="hidden"
+										name="variation"
+										:value="variation"
+										:disabled="
+											variation.stockStatus === 'OUT_OF_STOCK'
+										"
+										v-model="selectedVariation" />
+									<span
+										class="font-semibold uppercase"
+										:title="`Color: ${variation.attributes.nodes
+											?.map((attr) => attr.value)
+											.join(', ')}`">
+										{{
+											variation.attributes.nodes
+												?.map((attr) => attr.value)
+												.join(", ")
+										}}
+									</span>
+								</label>
+							</div>
+						</template>
 						<div class="flex">
 							<button
 								@click="onAddToCart"
