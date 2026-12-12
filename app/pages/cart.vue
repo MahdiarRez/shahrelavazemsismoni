@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
 			class="min-h-[55vh] flex flex-col items-center justify-center text-center p-6 sm:p-12">
 			<div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-amber-500/10 dark:bg-amber-500/20 flex items-center justify-center mb-5 shadow-inner">
 				<UIcon
-					name="i-iconamoon-alert-circle-duotone"
+					name="i-iconamoon-attention-circle-duotone"
 					size="44"
 					class="text-amber-600 dark:text-amber-400" />
 			</div>
@@ -457,7 +457,7 @@ onBeforeUnmount(() => {
 							<span>{{ $t("cart.free_shipping_notice") || "ارسال سریع به سراسر کشور | تضمین اصالت و سلامت فیزیکی کالا" }}</span>
 						</div>
 						<div class="flex items-center gap-2.5 p-3.5 bg-neutral-100/70 dark:bg-neutral-850/70 border border-neutral-200/60 dark:border-neutral-800/60 rounded-2xl text-xs text-neutral-700 dark:text-neutral-300">
-							<UIcon name="i-iconamoon-shield-check-duotone" size="20" class="flex-shrink-0 text-[#23a26d] dark:text-[#40d195]" />
+							<UIcon name="i-iconamoon-shield-yes-duotone" size="20" class="flex-shrink-0 text-[#23a26d] dark:text-[#40d195]" />
 							<span>{{ $t("cart.secure_payment") || "پرداخت مستقیم و امن از طریق کلیه کارت‌های عضو شتاب" }}</span>
 						</div>
 					</div>

@@ -8,6 +8,8 @@
         if (route.query.q) params.set("q", route.query.q.toString());
         if (route.query.category)
             params.set("category", route.query.category.toString());
+        if (route.query.onSale === "true" || route.query.onSale === "1")
+            params.set("onSale", "true");
         const query = params.toString();
         return query ? `${base}?${query}` : base;
     });
@@ -16,6 +18,8 @@
         if (route.query.q) return `نتایج جستجو برای "${route.query.q}"`;
         if (route.query.category)
             return `خرید محصولات دسته‌بندی ${route.query.category}`;
+        if (route.query.onSale === "true" || route.query.onSale === "1")
+            return `محصولات تخفیف‌دار سیسمونی`;
         return `فروشگاه و لیست محصولات سیسمونی`;
     });
 
@@ -57,11 +61,15 @@
         orderby: route.query.orderby || "DESC",
         fieldby: route.query.fieldby || "DATE",
         category: route.query.category || undefined,
+        onSale:
+            route.query.onSale === "true" || route.query.onSale === "1"
+                ? "true"
+                : undefined,
     }));
 
     const asyncKey = computed(
         () =>
-            `shop-products:${initialQuery.value.category || ""}:${initialQuery.value.search || ""}:${initialQuery.value.fieldby}:${initialQuery.value.orderby}`,
+            `shop-products:${initialQuery.value.category || ""}:${initialQuery.value.search || ""}:${initialQuery.value.onSale || ""}:${initialQuery.value.fieldby}:${initialQuery.value.orderby}`,
     );
 
     watch(asyncKey, () => {

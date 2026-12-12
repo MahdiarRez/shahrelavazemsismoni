@@ -11,13 +11,6 @@ export default {
 					"Arial",
 					"sans-serif",
 				],
-				en: [
-					"IranSansEn",
-					"ui-sans-serif",
-					"system-ui",
-					"Calibri",
-					"sans-serif",
-				],
 			},
 
 			screens: {

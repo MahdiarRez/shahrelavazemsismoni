@@ -177,7 +177,8 @@ const onAddToCart = () => {
 					</swiper-slide>
 				</swiper>
 			</div>
-			<ImageSliderWithModal
+			<LazyImageSliderWithModal
+				v-if="isOpenImageSliderModal"
 				:product="product"
 				v-model="isOpenImageSliderModal" />
 			<div class="w-full lg:max-w-[28rem] lg:min-w-80">

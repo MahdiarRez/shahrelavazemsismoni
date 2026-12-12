@@ -160,18 +160,16 @@ const quickLinks = [
 						v-if="locales?.length > 1"
 						class="relative"
 						ref="dropdownRef">
-						<UTooltip
-							:text="$t('footer.change_language')"
-							:open-delay="800">
-							<button
-								type="button"
-								@click="isOpen = !isOpen"
-								:aria-expanded="isOpen"
-								aria-haspopup="listbox"
-								class="flex h-8 items-center gap-1.5 rounded-lg bg-neutral-800/5 p-2 text-[13px] font-semibold text-secondary-text transition-all hover:bg-neutral-800/10 hover:text-black active:scale-95 dark:bg-white/10 dark:text-secondary-text-d hover:dark:bg-white/20 hover:dark:text-neutral-100">
-								{{ currentLocale.name }}
-							</button>
-						</UTooltip>
+						<button
+							type="button"
+							@click="isOpen = !isOpen"
+							:title="$t('footer.change_language')"
+							:aria-label="$t('footer.change_language')"
+							:aria-expanded="isOpen"
+							aria-haspopup="listbox"
+							class="flex h-8 items-center gap-1.5 rounded-lg bg-neutral-800/5 p-2 text-[13px] font-semibold text-secondary-text transition-all hover:bg-neutral-800/10 hover:text-black active:scale-95 dark:bg-white/10 dark:text-secondary-text-d hover:dark:bg-white/20 hover:dark:text-neutral-100">
+							{{ currentLocale.name }}
+						</button>
 
 						<Transition name="dropdown">
 							<div
@@ -207,21 +205,19 @@ const quickLinks = [
 					</div>
 
 					<!-- Theme -->
-					<UTooltip
-						:text="$t('theme.toggle')"
-						:open-delay="800">
-						<button
-							type="button"
-							@click="toggleDark"
-							class="flex h-8 items-center gap-1.5 rounded-lg bg-neutral-800/5 p-2 text-[13px] font-semibold text-secondary-text transition-all hover:bg-neutral-800/10 hover:text-black active:scale-95 dark:bg-white/10 dark:text-secondary-text-d hover:dark:bg-white/20 hover:dark:text-neutral-100">
-							<UIcon
-								:name="colorModeIcon"
-								size="16" />
-							<span class="capitalize leading-3">
-								{{ $t("theme." + colorMode.preference) }}
-							</span>
-						</button>
-					</UTooltip>
+					<button
+						type="button"
+						:title="$t('theme.toggle')"
+						:aria-label="$t('theme.toggle')"
+						@click="toggleDark"
+						class="flex h-8 items-center gap-1.5 rounded-lg bg-neutral-800/5 p-2 text-[13px] font-semibold text-secondary-text transition-all hover:bg-neutral-800/10 hover:text-black active:scale-95 dark:bg-white/10 dark:text-secondary-text-d hover:dark:bg-white/20 hover:dark:text-neutral-100">
+						<UIcon
+							:name="colorModeIcon"
+							size="16" />
+						<span class="capitalize leading-3">
+							{{ $t("theme." + colorMode.preference) }}
+						</span>
+					</button>
 				</div>
 			</div>
 		</div>

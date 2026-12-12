@@ -128,7 +128,7 @@ const bubbles = [
 					</NuxtLink>
 					<NuxtLink
 						:to="localePath('/categories')"
-						class="flex h-11 sm:h-14 w-full sm:w-auto items-center justify-center rounded-full bg-white/25 px-4 sm:px-8 text-xs text-nowrap sm:text-lg font-semibold text-white ring-1 ring-inset ring-white/50 backdrop-blur-md transition hover:bg-white/35 active:scale-95">
+						class="flex h-11 sm:h-14 w-full sm:w-auto items-center justify-center rounded-full bg-white/25 px-4 sm:px-8 text-xs text-nowrap sm:text-lg font-semibold text-white ring-1 ring-inset ring-white/50 sm:backdrop-blur-md transition hover:bg-white/35 active:scale-95">
 						{{ $t("home.hero.cta_secondary") }}
 					</NuxtLink>
 				</div>
@@ -139,7 +139,7 @@ const bubbles = [
 					<div
 						v-for="stat in stats"
 						:key="stat.key"
-						class="flex flex-row items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-xs sm:text-sm font-semibold backdrop-blur-md ring-1 ring-inset ring-white/20">
+						class="flex flex-row items-center gap-2 rounded-full bg-white/20 sm:bg-white/10 px-3.5 py-2 text-xs sm:text-sm font-semibold sm:backdrop-blur-md ring-1 ring-inset ring-white/20">
 						<UIcon
 							:name="stat.icon"
 							size="16"
@@ -172,7 +172,6 @@ const bubbles = [
 	inset: 0;
 	opacity: 0;
 	animation: hero-color-fade 24s ease-in-out infinite;
-	will-change: opacity;
 }
 
 .hero-color-layer--1 {
@@ -235,7 +234,6 @@ const bubbles = [
 	animation-name: hero-float;
 	animation-timing-function: ease-in-out;
 	animation-iteration-count: infinite;
-	will-change: transform;
 }
 
 @keyframes hero-float {
@@ -252,7 +250,6 @@ const bubbles = [
 
 .hero-twinkle {
 	animation: hero-twinkle 2.6s ease-in-out infinite;
-	will-change: transform, opacity;
 }
 
 @keyframes hero-twinkle {
@@ -283,7 +280,6 @@ const bubbles = [
 
 .scroll-hint {
 	animation: scroll-hint-bob 2.4s ease-in-out infinite;
-	will-change: transform;
 }
 
 @keyframes scroll-hint-bob {

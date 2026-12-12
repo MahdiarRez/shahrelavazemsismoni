@@ -413,7 +413,7 @@
                 class="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-2xl text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
             >
                 <UIcon
-                    name="i-iconamoon-alert-circle-duotone"
+                    name="i-iconamoon-attention-circle-duotone"
                     size="18"
                     class="flex-shrink-0 mt-0.5 text-red-500"
                 />
@@ -454,7 +454,7 @@
                         class="flex items-center gap-2"
                     >
                         <UIcon
-                            name="i-iconamoon-shield-check-duotone"
+                            name="i-iconamoon-shield-yes-duotone"
                             size="20"
                         />
                         <span>{{ $t("checkout.pay.proceed") }}</span>

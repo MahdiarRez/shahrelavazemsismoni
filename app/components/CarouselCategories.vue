@@ -13,6 +13,8 @@ const showNext = ref(true);
 const isDragging = ref(false);
 const dragThreshold = 10;
 let startX, scrollLeft;
+let sliderLeft = 0;
+let scrollRafId = null;
 
 const colors = [
 	"bg-[#dad5ff]",
@@ -38,7 +40,8 @@ const getCategoryClass = (index) => {
 
 const initializeDrag = (e) => {
 	isDragging.value = false;
-	startX = e.pageX - cardsSlider.value.getBoundingClientRect().left;
+	sliderLeft = cardsSlider.value.getBoundingClientRect().left;
+	startX = e.pageX - sliderLeft;
 	scrollLeft = cardsSlider.value.scrollLeft;
 	document.addEventListener("mousemove", handleDragging);
 	document.addEventListener("mouseup", endDrag);
@@ -46,7 +49,7 @@ const initializeDrag = (e) => {
 
 const handleDragging = (e) => {
 	if (!cardsSlider.value) return;
-	const xPos = e.pageX - cardsSlider.value.getBoundingClientRect().left;
+	const xPos = e.pageX - sliderLeft;
 	const walk = (xPos - startX) * 1.5;
 	cardsSlider.value.scrollLeft = scrollLeft - walk; // محاسبه استاندارد چپ‌به‌راست
 	isDragging.value = Math.abs(walk) > dragThreshold;
@@ -64,14 +67,27 @@ const updateButtonVisibility = () => {
 	showNext.value = scrollLeft < scrollWidth - clientWidth - 16;
 };
 
+const onSliderScroll = () => {
+	if (scrollRafId !== null) return;
+	scrollRafId = requestAnimationFrame(() => {
+		scrollRafId = null;
+		updateButtonVisibility();
+	});
+};
+
 onMounted(() => {
-	cardsSlider.value.addEventListener("mousedown", initializeDrag);
+	cardsSlider.value?.addEventListener("mousedown", initializeDrag);
 	updateButtonVisibility();
 });
 
 onBeforeUnmount(() => {
+	cardsSlider.value?.removeEventListener("mousedown", initializeDrag);
 	document.removeEventListener("mousemove", handleDragging);
 	document.removeEventListener("mouseup", endDrag);
+	if (scrollRafId !== null) {
+		cancelAnimationFrame(scrollRafId);
+		scrollRafId = null;
+	}
 });
 </script>
 
@@ -95,7 +111,7 @@ onBeforeUnmount(() => {
 			<div
 				ref="cardsSlider"
 				class="cards-slider"
-				@scroll="updateButtonVisibility">
+				@scroll="onSliderScroll">
 				<div
 					@click="setCategory('')"
 					:class="[

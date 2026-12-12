@@ -58,6 +58,19 @@ const TABS = [
 ];
 
 const activeTab = ref("map");
+const mapContainerRef = ref(null);
+const shouldLoadMap = ref(false);
+
+const { stop: stopMapObserver } = useIntersectionObserver(
+    mapContainerRef,
+    ([entry]) => {
+        if (entry?.isIntersecting) {
+            shouldLoadMap.value = true;
+            stopMapObserver();
+        }
+    },
+    { rootMargin: "200px" },
+);
 
 function setActiveTab(tabId) {
     activeTab.value = tabId;
@@ -123,37 +136,29 @@ async function copyAddress() {
 									{{ STORE_ADDRESS }}
 								</p>
 								<div class="flex gap-2">
-									<UButton
-										class="text-xs sm:text-sm py-2 text-nowrap rounded-lg"
+									<button
+										type="button"
+										class="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs sm:text-sm font-medium text-nowrap rounded-lg bg-primary-500 hover:bg-primary-600 text-white shadow-sm transition active:scale-95"
 										@click="copyAddress">
-										<template #leading>
-											<UIcon
-												class="text-base"
-												:name="
-													copied
-														? 'i-iconamoon-check'
-														: 'i-iconamoon-copy'
-												" />
-										</template>
-										{{ copied ? "کپی شد" : "کپی" }}
-									</UButton>
+										<UIcon
+											class="text-base"
+											:name="
+												copied
+													? 'i-iconamoon-check'
+													: 'i-iconamoon-copy'
+											" />
+										<span>{{ copied ? "کپی شد" : "کپی" }}</span>
+									</button>
 
 									<a
 										:href="NESHAN_ROUTE_URL"
 										target="_blank"
-										rel="noopener noreferrer">
-										<UButton
-											size="sm"
-											color="white"
-											variant="solid"
-											class="text-xs sm:text-sm py-2 text-nowrap rounded-lg">
-											<template #leading>
-												<UIcon
-													name="i-iconamoon-arrow-top-right-1"
-													class="text-base" />
-											</template>
-											مسیریابی در نشان
-										</UButton>
+										rel="noopener noreferrer"
+										class="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs sm:text-sm font-medium text-nowrap rounded-lg bg-white hover:bg-gray-50 text-gray-900 ring-1 ring-inset ring-gray-300 shadow-sm transition active:scale-95">
+										<UIcon
+											name="i-iconamoon-arrow-top-right-1"
+											class="text-base" />
+										<span>مسیریابی در نشان</span>
 									</a>
 								</div>
 							</div>
@@ -265,9 +270,10 @@ async function copyAddress() {
 
 					<!-- Map Container -->
 					<div
-						class="relative h-full bg-gradient-to-br from-pink-50 to-blue-50 rounded-2xl overflow-hidden">
+						ref="mapContainerRef"
+						class="relative h-full min-h-[280px] bg-gradient-to-br from-pink-50 to-blue-50 rounded-2xl overflow-hidden">
 						<iframe
-							v-if="activeTab === 'map'"
+							v-if="activeTab === 'map' && shouldLoadMap"
 							:src="MAP_EMBED_URL"
 							width="100%"
 							height="100%"
@@ -275,6 +281,22 @@ async function copyAddress() {
 							allowfullscreen
 							loading="lazy"
 							referrerpolicy="no-referrer-when-downgrade" />
+						<div
+							v-else-if="activeTab === 'map'"
+							class="flex flex-col items-center justify-center h-full min-h-[280px] gap-3 p-6 text-center">
+							<UIcon
+								name="i-iconamoon-location-pin"
+								class="text-primary-500 text-4xl" />
+							<p class="text-sm text-neutral-600">
+								نمایش موقعیت فروشگاه روی نقشه گوگل
+							</p>
+							<button
+								type="button"
+								class="px-4 py-2 rounded-xl bg-primary-500 hover:bg-primary-600 text-white text-xs sm:text-sm font-medium shadow-sm transition active:scale-95"
+								@click="shouldLoadMap = true">
+								بارگذاری نقشه
+							</button>
+						</div>
 						<div
 							v-else
 							class="flex items-center justify-center h-full">

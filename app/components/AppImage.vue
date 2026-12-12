@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<Props>(), {
 	loading: "lazy",
 	priority: false,
 	fit: "cover",
-	fallbackIcon: "i-iconamoon-image-duotone",
+	fallbackIcon: "i-iconamoon-camera-image-duotone",
 	draggable: false,
 });
 
