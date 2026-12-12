@@ -294,12 +294,18 @@ function headless_admin_get_dashboard() {
 
     // Recent actionable orders (processing & on-hold first)
     $recent_orders_raw = wc_get_orders([
+        'type'    => 'shop_order',
         'limit'   => 8,
         'orderby' => 'date',
         'order'   => 'DESC',
         'status'  => ['processing', 'on-hold', 'pending', 'completed'],
     ]);
-    $recent_orders = array_map('headless_admin_serialize_order_summary', $recent_orders_raw);
+    $recent_orders = array_values(array_map(
+        'headless_admin_serialize_order_summary',
+        array_filter($recent_orders_raw, function ($o) {
+            return $o instanceof WC_Order;
+        })
+    ));
 
     // Out of stock & low stock products
     $out_of_stock_res = wc_get_products([
@@ -1044,8 +1050,9 @@ function headless_admin_serialize_product(WC_Product $product, bool $with_detail
     }
 
     $cats = [];
-    foreach (wp_get_post_terms($product->get_id(), 'product_cat') as $term) {
-        if (!is_wp_error($term)) {
+    $post_terms = wp_get_post_terms($product->get_id(), 'product_cat');
+    if (!is_wp_error($post_terms) && is_array($post_terms)) {
+        foreach ($post_terms as $term) {
             $cats[] = [
                 'id'   => (int) $term->term_id,
                 'name' => $term->name,
@@ -1090,7 +1097,7 @@ function headless_admin_serialize_product(WC_Product $product, bool $with_detail
             foreach ($product->get_attributes() as $attr) {
                 $opts = [];
                 if ($attr->is_taxonomy()) {
-                    foreach ($attr->get_terms() as $t) {
+                    foreach (($attr->get_terms() ?: []) as $t) {
                         $opts[] = $t->name;
                     }
                     $label = wc_attribute_label($attr->get_name());
@@ -1157,6 +1164,7 @@ function headless_admin_list_orders(WP_REST_Request $request) {
     $search   = sanitize_text_field(trim((string) ($request->get_param('search') ?? '')));
 
     $args = [
+        'type'     => 'shop_order',
         'limit'    => $per_page,
         'page'     => $page,
         'paginate' => true,
@@ -1179,7 +1187,7 @@ function headless_admin_list_orders(WP_REST_Request $request) {
 
         if (ctype_digit($clean) && strlen($clean) <= 24) {
             $direct_order = (strlen($clean) <= 8) ? wc_get_order(absint($clean)) : null;
-            if ($direct_order && $direct_order->get_status() !== 'trash') {
+            if ($direct_order instanceof WC_Order && $direct_order->get_status() !== 'trash') {
                 $status_matches = ($status === '' || $status === 'any')
                     || ($direct_order->get_status() === $status);
                 if ($status_matches) {
@@ -1217,7 +1225,12 @@ function headless_admin_list_orders(WP_REST_Request $request) {
     }
 
     $result = wc_get_orders($args);
-    $items  = array_map('headless_admin_serialize_order_summary', $result->orders ?? []);
+    $items  = array_values(array_map(
+        'headless_admin_serialize_order_summary',
+        array_filter($result->orders ?? [], function ($o) {
+            return $o instanceof WC_Order;
+        })
+    ));
     $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
 
     return new WP_REST_Response([
@@ -1251,7 +1264,7 @@ function headless_admin_get_order(WP_REST_Request $request) {
     $id    = absint($request['id']);
     $order = wc_get_order($id);
 
-    if (!$order || $order->get_status() === 'trash') {
+    if (!($order instanceof WC_Order) || $order->get_status() === 'trash') {
         return new WP_REST_Response([
             'code'    => 'not_found',
             'message' => 'سفارش مورد نظر یافت نشد',
@@ -1271,7 +1284,7 @@ function headless_admin_update_order(WP_REST_Request $request) {
     $id    = absint($request['id']);
     $order = wc_get_order($id);
 
-    if (!$order || $order->get_status() === 'trash') {
+    if (!($order instanceof WC_Order) || $order->get_status() === 'trash') {
         return new WP_REST_Response([
             'code'    => 'not_found',
             'message' => 'سفارش مورد نظر یافت نشد',
@@ -1311,8 +1324,9 @@ function headless_admin_update_order(WP_REST_Request $request) {
         $order->save();
     }
 
+    $reloaded = wc_get_order($id);
     return new WP_REST_Response([
-        'order'    => headless_admin_serialize_order_detail(wc_get_order($id)),
+        'order'    => headless_admin_serialize_order_detail($reloaded instanceof WC_Order ? $reloaded : $order),
         'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
     ], 200);
 }
@@ -1324,7 +1338,7 @@ function headless_admin_add_order_note(WP_REST_Request $request) {
     $id    = absint($request['id']);
     $order = wc_get_order($id);
 
-    if (!$order || $order->get_status() === 'trash') {
+    if (!($order instanceof WC_Order) || $order->get_status() === 'trash') {
         return new WP_REST_Response([
             'code'    => 'not_found',
             'message' => 'سفارش مورد نظر یافت نشد',
@@ -1345,8 +1359,9 @@ function headless_admin_add_order_note(WP_REST_Request $request) {
     $order->add_order_note($note, $is_customer ? 1 : 0, true);
     $order->save();
 
+    $reloaded = wc_get_order($id);
     return new WP_REST_Response([
-        'order'    => headless_admin_serialize_order_detail(wc_get_order($id)),
+        'order'    => headless_admin_serialize_order_detail($reloaded instanceof WC_Order ? $reloaded : $order),
         'currency' => function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR',
     ], 201);
 }

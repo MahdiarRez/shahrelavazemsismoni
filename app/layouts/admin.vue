@@ -87,13 +87,18 @@ const handleLogout = async () => {
 					@click="toggleDark"
 					class="w-9 h-9 rounded-xl flex items-center justify-center bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 transition"
 					:aria-label="$t('theme.toggle')">
-					<UIcon
-						:name="
-							colorMode.value === 'dark'
-								? 'i-iconamoon-mode-light-fill'
-								: 'i-iconamoon-mode-dark-fill'
-						"
-						size="18" />
+					<ClientOnly>
+						<UIcon
+							:name="
+								colorMode.value === 'dark'
+									? 'i-iconamoon-mode-light-fill'
+									: 'i-iconamoon-mode-dark-fill'
+							"
+							size="18" />
+						<template #fallback>
+							<span class="w-[18px] h-[18px]" aria-hidden="true" />
+						</template>
+					</ClientOnly>
 				</button>
 
 				<div
