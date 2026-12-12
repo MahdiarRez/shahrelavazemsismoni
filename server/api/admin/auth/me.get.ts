@@ -1,8 +1,8 @@
 import { defineEventHandler } from "h3";
 import { getAdminSession } from "~~/server/utils/adminAuth";
 
-export default defineEventHandler((event) => {
-	const session = getAdminSession(event);
+export default defineEventHandler(async (event) => {
+	const session = await getAdminSession(event);
 	if (!session) {
 		return { authenticated: false, user: null };
 	}

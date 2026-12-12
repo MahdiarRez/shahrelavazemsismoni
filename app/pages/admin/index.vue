@@ -92,7 +92,7 @@ const currency = computed(() => data.value?.currency || "IRR");
 					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-4 sm:p-5">
 					<div class="flex items-center justify-between text-xs text-neutral-500 mb-2">
 						<span>فروش امروز</span>
-						<UIcon name="i-iconamoon-trend-up-duotone" size="18" class="text-emerald-500" />
+						<UIcon name="i-iconamoon-trend-up-bold" size="18" class="text-emerald-500" />
 					</div>
 					<div class="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">
 						{{ storePriceToFormattedToman(data.kpis.todayRevenue, currency) }}

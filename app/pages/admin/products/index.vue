@@ -33,6 +33,7 @@ const { data: metaData } = await useAsyncData<AdminMetaResponse>("admin-meta", (
 const {
 	data: productsData,
 	pending,
+	error,
 	refresh,
 } = await useAsyncData<{
 	items: AdminProduct[];
@@ -54,23 +55,13 @@ const {
 			},
 		}),
 	{
-		watch: [page, category, status, stockStatus],
+		watch: [page],
 	},
 );
 
 const currency = computed(() => productsData.value?.currency || metaData.value?.currency || "IRR");
 
-const debouncedSearch = useDebounceFn(() => {
-	page.value = 1;
-	refresh();
-}, 350);
-
-watch(search, () => {
-	debouncedSearch();
-});
-
-watch([category, status, stockStatus], () => {
-	page.value = 1;
+function syncQueryToUrl() {
 	router.replace({
 		query: {
 			...(search.value ? { search: search.value } : {}),
@@ -79,6 +70,27 @@ watch([category, status, stockStatus], () => {
 			...(stockStatus.value ? { stock_status: stockStatus.value } : {}),
 		},
 	});
+}
+
+function triggerFilterReload() {
+	syncQueryToUrl();
+	if (page.value !== 1) {
+		page.value = 1;
+	} else {
+		refresh();
+	}
+}
+
+const debouncedSearch = useDebounceFn(() => {
+	triggerFilterReload();
+}, 350);
+
+watch(search, () => {
+	debouncedSearch();
+});
+
+watch([category, status, stockStatus], () => {
+	triggerFilterReload();
 });
 
 function onProductQuickUpdated(updated: AdminProduct) {
@@ -160,6 +172,21 @@ function formatProductPriceRange(p: AdminProduct): string {
 			</select>
 		</div>
 
+		<!-- Error Banner -->
+		<div
+			v-if="error"
+			class="p-4 sm:p-5 rounded-3xl bg-red-500/10 border border-red-500/20 flex flex-wrap items-center justify-between gap-3">
+			<p class="text-xs sm:text-sm font-medium text-red-600 dark:text-red-400">
+				خطا در دریافت لیست محصولات از سرور. لطفاً دوباره تلاش کنید.
+			</p>
+			<button
+				type="button"
+				@click="refresh()"
+				class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">
+				تلاش مجدد
+			</button>
+		</div>
+
 		<!-- Loading -->
 		<div v-if="pending && !productsData" class="space-y-3">
 			<div
@@ -171,7 +198,14 @@ function formatProductPriceRange(p: AdminProduct): string {
 		<!-- Product List -->
 		<div
 			v-else-if="productsData?.items?.length"
-			class="space-y-3">
+			class="space-y-3 transition-opacity duration-150"
+			:class="{ 'opacity-60 pointer-events-none': pending }">
+			<div
+				v-if="pending"
+				class="flex items-center justify-center gap-2 text-xs text-neutral-500 py-1">
+				<UIcon name="i-svg-spinners-90-ring-with-bg" size="15" />
+				<span>در حال بروزرسانی لیست...</span>
+			</div>
 			<div
 				v-for="prod in productsData.items"
 				:key="prod.id"
@@ -185,7 +219,7 @@ function formatProductPriceRange(p: AdminProduct): string {
 							:src="prod.image.url"
 							:alt="prod.name"
 							class="w-full h-full object-cover" />
-						<UIcon v-else name="i-iconamoon-image-duotone" size="22" class="text-neutral-400" />
+						<UIcon v-else name="i-iconamoon-file-image-duotone" size="22" class="text-neutral-400" />
 					</NuxtLink>
 
 					<div class="min-w-0 space-y-1">
@@ -274,7 +308,7 @@ function formatProductPriceRange(p: AdminProduct): string {
 
 		<!-- Empty -->
 		<div
-			v-else
+			v-else-if="!error"
 			class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-10 text-center space-y-3">
 			<p class="text-sm font-medium text-neutral-500">محصولی با این فیلترها یافت نشد.</p>
 		</div>

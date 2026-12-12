@@ -1,12 +1,20 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-	const localePath = useLocalePath();
-	const loginPath = localePath("/admin/login");
-	const dashboardPath = localePath("/admin");
+	// Admin portal is strictly Persian (RTL); redirect /en/admin* to default /admin*
+	if (to.path === "/en/admin" || to.path.startsWith("/en/admin/")) {
+		const normalizedPath = to.path.replace(/^\/en(?=\/admin(?:\/|$))/, "");
+		return navigateTo(
+			{ path: normalizedPath, query: to.query, hash: to.hash },
+			{ redirectCode: 302, replace: true },
+		);
+	}
+
+	const loginPath = "/admin/login";
+	const dashboardPath = "/admin";
 
 	const { fetchMe } = useAdminAuth();
 	const currentUser = await fetchMe();
 
-	const isLoginPage = to.path === loginPath || to.path.endsWith("/admin/login");
+	const isLoginPage = to.path === loginPath;
 
 	if (!currentUser && !isLoginPage) {
 		return navigateTo(loginPath);

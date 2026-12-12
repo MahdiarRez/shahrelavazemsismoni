@@ -385,7 +385,8 @@ onBeforeUnmount(() => {
 									"
 									:regular-price="
 										product.variation?.node?.regularPrice ||
-										product.product?.node?.regularPrice
+										product.product?.node?.regularPrice ||
+										product.product?.node?.price
 									"
 									:quantity="product.quantity"
 									variant="cart" />

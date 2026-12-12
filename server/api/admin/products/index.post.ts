@@ -4,7 +4,7 @@ import { createProductSchema } from "~~/server/utils/adminSchemas";
 import { invalidateCatalogCache } from "~~/server/utils/cacheInvalidation";
 
 export default defineEventHandler(async (event) => {
-	const session = requireAdminSession(event);
+	const session = await requireAdminSession(event);
 	const body = await readBody(event);
 	const parsed = createProductSchema.safeParse(body);
 

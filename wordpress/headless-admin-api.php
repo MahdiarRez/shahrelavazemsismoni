@@ -23,20 +23,20 @@ add_action('rest_api_init', function () {
     register_rest_route($ns, '/dashboard', [
         'methods'             => 'GET',
         'callback'            => 'headless_admin_get_dashboard',
-        'permission_callback' => 'headless_admin_verify_secret',
+        'permission_callback' => 'headless_admin_verify_admin_request',
     ]);
 
     register_rest_route($ns, '/meta', [
         'methods'             => 'GET',
         'callback'            => 'headless_admin_get_meta',
-        'permission_callback' => 'headless_admin_verify_secret',
+        'permission_callback' => 'headless_admin_verify_admin_request',
     ]);
 
     // Media Upload
     register_rest_route($ns, '/media', [
         'methods'             => 'POST',
         'callback'            => 'headless_admin_upload_media',
-        'permission_callback' => 'headless_admin_verify_secret',
+        'permission_callback' => 'headless_admin_verify_admin_request',
     ]);
 
     // Products CRUD
@@ -44,12 +44,12 @@ add_action('rest_api_init', function () {
         [
             'methods'             => 'GET',
             'callback'            => 'headless_admin_list_products',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
         [
             'methods'             => 'POST',
             'callback'            => 'headless_admin_create_product',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
     ]);
 
@@ -57,17 +57,17 @@ add_action('rest_api_init', function () {
         [
             'methods'             => 'GET',
             'callback'            => 'headless_admin_get_product',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
         [
             'methods'             => 'PATCH',
             'callback'            => 'headless_admin_update_product',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
         [
             'methods'             => 'DELETE',
             'callback'            => 'headless_admin_delete_product',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
     ]);
 
@@ -75,26 +75,26 @@ add_action('rest_api_init', function () {
     register_rest_route($ns, '/orders', [
         'methods'             => 'GET',
         'callback'            => 'headless_admin_list_orders',
-        'permission_callback' => 'headless_admin_verify_secret',
+        'permission_callback' => 'headless_admin_verify_admin_request',
     ]);
 
     register_rest_route($ns, '/orders/(?P<id>\d+)', [
         [
             'methods'             => 'GET',
             'callback'            => 'headless_admin_get_order',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
         [
             'methods'             => 'PATCH',
             'callback'            => 'headless_admin_update_order',
-            'permission_callback' => 'headless_admin_verify_secret',
+            'permission_callback' => 'headless_admin_verify_admin_request',
         ],
     ]);
 
     register_rest_route($ns, '/orders/(?P<id>\d+)/notes', [
         'methods'             => 'POST',
         'callback'            => 'headless_admin_add_order_note',
-        'permission_callback' => 'headless_admin_verify_secret',
+        'permission_callback' => 'headless_admin_verify_admin_request',
     ]);
 });
 
@@ -126,6 +126,35 @@ function headless_admin_verify_secret(WP_REST_Request $request) {
 }
 
 /**
+ * Stricter permission callback for all authenticated admin routes:
+ * verifies shared secret, checks live WordPress user & WooCommerce capabilities,
+ * and sets the current WP user for accurate audit trails (notes, media author).
+ */
+function headless_admin_verify_admin_request(WP_REST_Request $request) {
+    $secret_check = headless_admin_verify_secret($request);
+    if (is_wp_error($secret_check)) {
+        return $secret_check;
+    }
+
+    $user_id = absint($request->get_header('X-Admin-User-Id') ?: 0);
+    if ($user_id <= 0) {
+        return new WP_Error('unauthorized_user', 'شناسه کاربر مدیر ارسال نشده است', ['status' => 401]);
+    }
+
+    $user = get_userdata($user_id);
+    if (!$user) {
+        return new WP_Error('invalid_user', 'حساب کاربری مدیر معتبر نیست', ['status' => 401]);
+    }
+
+    if (!user_can($user, 'manage_woocommerce') && !user_can($user, 'manage_options')) {
+        return new WP_Error('forbidden_role', 'این حساب کاربری مجوز مدیریت فروشگاه را ندارد', ['status' => 403]);
+    }
+
+    wp_set_current_user($user_id);
+    return true;
+}
+
+/**
  * Authenticates a WordPress administrator or shop manager.
  */
 function headless_admin_login(WP_REST_Request $request) {
@@ -141,9 +170,13 @@ function headless_admin_login(WP_REST_Request $request) {
         ], 400);
     }
 
-    $rate_key = 'ha_login_' . md5(strtolower($username) . '|' . $client_ip);
-    $attempts = (int) get_transient($rate_key);
-    if ($attempts >= 10) {
+    $lower_user    = strtolower($username);
+    $ip_rate_key   = 'ha_login_' . md5($lower_user . '|' . $client_ip);
+    $user_rate_key = 'ha_login_u_' . md5($lower_user);
+    $ip_attempts   = (int) get_transient($ip_rate_key);
+    $user_attempts = (int) get_transient($user_rate_key);
+
+    if ($ip_attempts >= 10 || $user_attempts >= 15) {
         return new WP_REST_Response([
             'code'    => 'too_many_attempts',
             'message' => 'تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً ۱۵ دقیقه دیگر دوباره امتحان کنید.',
@@ -151,22 +184,19 @@ function headless_admin_login(WP_REST_Request $request) {
     }
 
     $user = wp_authenticate($username, $password);
-    if (is_wp_error($user)) {
-        set_transient($rate_key, $attempts + 1, 15 * MINUTE_IN_SECONDS);
+    $is_permitted = !is_wp_error($user) && (user_can($user, 'manage_woocommerce') || user_can($user, 'manage_options'));
+
+    if (!$is_permitted) {
+        set_transient($ip_rate_key, $ip_attempts + 1, 15 * MINUTE_IN_SECONDS);
+        set_transient($user_rate_key, $user_attempts + 1, 15 * MINUTE_IN_SECONDS);
         return new WP_REST_Response([
             'code'    => 'invalid_credentials',
             'message' => 'نام کاربری یا رمز عبور نادرست است',
         ], 401);
     }
 
-    if (!user_can($user, 'manage_woocommerce') && !user_can($user, 'manage_options')) {
-        return new WP_REST_Response([
-            'code'    => 'forbidden_role',
-            'message' => 'این حساب کاربری مجوز مدیریت فروشگاه را ندارد',
-        ], 403);
-    }
-
-    delete_transient($rate_key);
+    delete_transient($ip_rate_key);
+    delete_transient($user_rate_key);
 
     return new WP_REST_Response([
         'user' => [
@@ -183,40 +213,79 @@ function headless_admin_login(WP_REST_Request $request) {
  * Dashboard KPIs and actionable summaries.
  */
 function headless_admin_get_dashboard() {
+    global $wpdb;
+
     $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
     $tz       = wp_timezone();
     $now      = new DateTimeImmutable('now', $tz);
-    $today    = $now->format('Y-m-d');
-    $monthAgo = $now->modify('-30 days')->format('Y-m-d');
+    $today_utc = gmdate('Y-m-d H:i:s', $now->setTime(0, 0, 0)->getTimestamp());
+    $month_utc = gmdate('Y-m-d H:i:s', $now->modify('-30 days')->setTime(0, 0, 0)->getTimestamp());
 
-    $paid_statuses = ['wc-processing', 'wc-completed', 'processing', 'completed'];
+    $use_hpos = class_exists('\Automattic\WooCommerce\Utilities\OrderUtil')
+        && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
 
-    // Today's orders
-    $today_orders = wc_get_orders([
-        'limit'        => -1,
-        'date_created' => '>=' . $today . ' 00:00:00',
-        'status'       => ['processing', 'completed', 'on-hold', 'pending'],
-    ]);
-
-    $today_revenue = 0.0;
-    $today_paid_count = 0;
-    foreach ($today_orders as $order) {
-        if (in_array($order->get_status(), ['processing', 'completed'], true)) {
-            $today_revenue += floatval($order->get_total());
-            $today_paid_count++;
-        }
+    if ($use_hpos) {
+        $orders_table = $wpdb->prefix . 'wc_orders';
+        $today_row = $wpdb->get_row(
+            $wpdb->prepare(
+                "SELECT
+                    COUNT(*) AS total_count,
+                    COALESCE(SUM(CASE WHEN status IN ('wc-processing', 'wc-completed') THEN 1 ELSE 0 END), 0) AS paid_count,
+                    COALESCE(SUM(CASE WHEN status IN ('wc-processing', 'wc-completed') THEN total_amount ELSE 0 END), 0) AS paid_revenue
+                 FROM {$orders_table}
+                 WHERE type = 'shop_order'
+                   AND status IN ('wc-processing', 'wc-completed', 'wc-on-hold', 'wc-pending')
+                   AND date_created_gmt >= %s",
+                $today_utc
+            )
+        );
+        $month_row = $wpdb->get_row(
+            $wpdb->prepare(
+                "SELECT
+                    COUNT(*) AS month_count,
+                    COALESCE(SUM(total_amount), 0) AS month_revenue
+                 FROM {$orders_table}
+                 WHERE type = 'shop_order'
+                   AND status IN ('wc-processing', 'wc-completed')
+                   AND date_created_gmt >= %s",
+                $month_utc
+            )
+        );
+    } else {
+        $today_row = $wpdb->get_row(
+            $wpdb->prepare(
+                "SELECT
+                    COUNT(*) AS total_count,
+                    COALESCE(SUM(CASE WHEN p.post_status IN ('wc-processing', 'wc-completed') THEN 1 ELSE 0 END), 0) AS paid_count,
+                    COALESCE(SUM(CASE WHEN p.post_status IN ('wc-processing', 'wc-completed') THEN CAST(COALESCE(pm.meta_value, '0') AS DECIMAL(20, 4)) ELSE 0 END), 0) AS paid_revenue
+                 FROM {$wpdb->posts} p
+                 LEFT JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID AND pm.meta_key = '_order_total'
+                 WHERE p.post_type = 'shop_order'
+                   AND p.post_status IN ('wc-processing', 'wc-completed', 'wc-on-hold', 'wc-pending')
+                   AND p.post_date_gmt >= %s",
+                $today_utc
+            )
+        );
+        $month_row = $wpdb->get_row(
+            $wpdb->prepare(
+                "SELECT
+                    COUNT(*) AS month_count,
+                    COALESCE(SUM(CAST(COALESCE(pm.meta_value, '0') AS DECIMAL(20, 4))), 0) AS month_revenue
+                 FROM {$wpdb->posts} p
+                 LEFT JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID AND pm.meta_key = '_order_total'
+                 WHERE p.post_type = 'shop_order'
+                   AND p.post_status IN ('wc-processing', 'wc-completed')
+                   AND p.post_date_gmt >= %s",
+                $month_utc
+            )
+        );
     }
 
-    // 30-day revenue
-    $month_orders = wc_get_orders([
-        'limit'        => -1,
-        'date_created' => '>=' . $monthAgo . ' 00:00:00',
-        'status'       => ['processing', 'completed'],
-    ]);
-    $month_revenue = 0.0;
-    foreach ($month_orders as $order) {
-        $month_revenue += floatval($order->get_total());
-    }
+    $today_orders_count = (int) ($today_row->total_count ?? 0);
+    $today_paid_count   = (int) ($today_row->paid_count ?? 0);
+    $today_revenue      = (float) ($today_row->paid_revenue ?? 0);
+    $month_orders_count = (int) ($month_row->month_count ?? 0);
+    $month_revenue      = (float) ($month_row->month_revenue ?? 0);
 
     $processing_count = function_exists('wc_orders_count') ? (int) wc_orders_count('processing') : 0;
     $completed_count  = function_exists('wc_orders_count') ? (int) wc_orders_count('completed') : 0;
@@ -271,10 +340,10 @@ function headless_admin_get_dashboard() {
     return new WP_REST_Response([
         'currency' => $currency,
         'kpis'     => [
-            'todayOrdersCount'   => count($today_orders),
+            'todayOrdersCount'   => $today_orders_count,
             'todayPaidCount'     => $today_paid_count,
             'todayRevenue'       => $today_revenue,
-            'monthOrdersCount'   => count($month_orders),
+            'monthOrdersCount'   => $month_orders_count,
             'monthRevenue'       => $month_revenue,
             'processingOrders'   => $processing_count,
             'completedOrders'    => $completed_count,
@@ -733,10 +802,17 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
         if (array_key_exists('manage_stock', $params)) {
             $product->set_manage_stock((bool) $params['manage_stock']);
         }
-        if (array_key_exists('stock_quantity', $params) && $params['stock_quantity'] !== '' && $params['stock_quantity'] !== null) {
-            $qty = max(0, intval($params['stock_quantity']));
-            $product->set_stock_quantity($qty);
-            $product->set_stock_status($qty > 0 ? 'instock' : 'outofstock');
+        if ($product->managing_stock()) {
+            if (array_key_exists('stock_quantity', $params) && $params['stock_quantity'] !== '' && $params['stock_quantity'] !== null) {
+                $qty = max(0, intval($params['stock_quantity']));
+                $product->set_stock_quantity($qty);
+                $product->set_stock_status($qty > 0 ? 'instock' : 'outofstock');
+            } elseif (array_key_exists('stock_status', $params)) {
+                $ss = sanitize_key((string) $params['stock_status']);
+                if (in_array($ss, ['instock', 'outofstock', 'onbackorder'], true)) {
+                    $product->set_stock_status($ss);
+                }
+            }
         } elseif (array_key_exists('stock_status', $params)) {
             $ss = sanitize_key((string) $params['stock_status']);
             if (in_array($ss, ['instock', 'outofstock', 'onbackorder'], true)) {
@@ -804,7 +880,7 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
     }
 
     // Pre-validate variations before saving parent product to avoid partial writes
-    if ($target_type_check = ($product->is_type('variable') && array_key_exists('variations', $params) && is_array($params['variations']))) {
+    if ($product->is_type('variable') && array_key_exists('variations', $params) && is_array($params['variations'])) {
         $seen_v_skus = [];
         foreach ($params['variations'] as $var_input) {
             if (!is_array($var_input)) {
@@ -882,10 +958,17 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
             if (array_key_exists('manage_stock', $var_input)) {
                 $variation->set_manage_stock((bool) $var_input['manage_stock']);
             }
-            if (array_key_exists('stock_quantity', $var_input) && $var_input['stock_quantity'] !== '' && $var_input['stock_quantity'] !== null) {
-                $v_qty = max(0, intval($var_input['stock_quantity']));
-                $variation->set_stock_quantity($v_qty);
-                $variation->set_stock_status($v_qty > 0 ? 'instock' : 'outofstock');
+            if ($variation->managing_stock()) {
+                if (array_key_exists('stock_quantity', $var_input) && $var_input['stock_quantity'] !== '' && $var_input['stock_quantity'] !== null) {
+                    $v_qty = max(0, intval($var_input['stock_quantity']));
+                    $variation->set_stock_quantity($v_qty);
+                    $variation->set_stock_status($v_qty > 0 ? 'instock' : 'outofstock');
+                } elseif (array_key_exists('stock_status', $var_input)) {
+                    $v_ss = sanitize_key((string) $var_input['stock_status']);
+                    if (in_array($v_ss, ['instock', 'outofstock', 'onbackorder'], true)) {
+                        $variation->set_stock_status($v_ss);
+                    }
+                }
             } elseif (array_key_exists('stock_status', $var_input)) {
                 $v_ss = sanitize_key((string) $var_input['stock_status']);
                 if (in_array($v_ss, ['instock', 'outofstock', 'onbackorder'], true)) {
@@ -1097,29 +1180,38 @@ function headless_admin_list_orders(WP_REST_Request $request) {
         if (ctype_digit($clean) && strlen($clean) <= 24) {
             $direct_order = (strlen($clean) <= 8) ? wc_get_order(absint($clean)) : null;
             if ($direct_order && $direct_order->get_status() !== 'trash') {
-                $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
-                return new WP_REST_Response([
-                    'items'         => [headless_admin_serialize_order_summary($direct_order)],
-                    'total'         => 1,
-                    'total_pages'   => 1,
-                    'page'          => 1,
-                    'per_page'      => $per_page,
-                    'status_counts' => headless_admin_order_status_counts(),
-                    'currency'      => $currency,
-                ], 200);
+                $status_matches = ($status === '' || $status === 'any')
+                    || ($direct_order->get_status() === $status);
+                if ($status_matches) {
+                    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+                    return new WP_REST_Response([
+                        'items'         => [headless_admin_serialize_order_summary($direct_order)],
+                        'total'         => 1,
+                        'total_pages'   => 1,
+                        'page'          => 1,
+                        'per_page'      => $per_page,
+                        'status_counts' => headless_admin_order_status_counts(),
+                        'currency'      => $currency,
+                    ], 200);
+                }
             }
 
-            // Fallback: match postal tracking barcode if longer numeric code
+            // Fallback: match postal tracking barcode if longer numeric code (HPOS-compatible)
             if (strlen($clean) >= 10 && !preg_match('/^0?9\d{9}$/', $clean)) {
-                $args['meta_key']   = '_post_tracking_code';
-                $args['meta_value'] = $clean;
+                $args['meta_query'] = [
+                    [
+                        'key'     => '_post_tracking_code',
+                        'value'   => $clean,
+                        'compare' => '=',
+                    ],
+                ];
             }
         }
 
         if (preg_match('/^0?9\d{9}$/', $clean)) {
             $phone = (strlen($clean) === 10) ? '0' . $clean : $clean;
             $args['billing_phone'] = $phone;
-        } elseif (empty($args['meta_key'])) {
+        } elseif (empty($args['meta_query'])) {
             $args['s'] = $search;
         }
     }

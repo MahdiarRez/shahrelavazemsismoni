@@ -16,6 +16,7 @@ const suggestionMenu = ref(false);
 const onClickOutsideRef = ref(null);
 const { cart } = useCart();
 const localePath = useLocalePath();
+const { site } = useAppConfig();
 
 watch(
 	() => route.path,
@@ -94,7 +95,7 @@ const totalQuantity = computed(() =>
 				:to="localePath('/')">
 				<img
 					class="rounded-full bg-secondary-600 w-8 h-8"
-					src="/logo.jpeg"
+					:src="site.logo"
 					alt="Logo"
 					loading="lazy"
 					title="logo" />
@@ -271,7 +272,7 @@ const totalQuantity = computed(() =>
 						@click="suggestionMenu = false"
 						:to="
 							localePath(
-								`/product/${product.sku}/${product.slug}`,
+								`/product/${product.sku || product.slug}/${product.slug}`,
 							)
 						"
 						v-for="(product, i) in searchResults"
@@ -286,7 +287,7 @@ const totalQuantity = computed(() =>
 									loading="lazy"
 									:title="product.name"
 									:src="
-										product.galleryImages.nodes[0]
+										product.galleryImages?.nodes?.[0]
 											?.sourceUrl
 									"
 									class="absolute h-full w-full dark:bg-neutral-800 bg-neutral-200 object-cover" />

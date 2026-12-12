@@ -11,11 +11,15 @@ import type { AdminSessionPayload, AdminUser } from "~~/shared/types/admin";
 import {
 	ADMIN_SESSION_TTL_SECONDS,
 	deriveSigningKey,
+	hasPermittedAdminRole,
+	isSameOriginRequest,
+	resolveWpAdminSecret,
 	signAdminToken,
 	verifyAdminToken,
 } from "./adminToken";
 
 export const ADMIN_SESSION_COOKIE = "admin_session";
+const REVOKED_JTI_PREFIX = "admin:revoked:";
 
 function getSigningKeyFromEvent(event?: H3Event): Buffer {
 	const config = useRuntimeConfig(event);
@@ -38,6 +42,23 @@ function isHttpsRequest(event: H3Event): boolean {
 	return getRequestProtocol(event) === "https";
 }
 
+export function assertSameOrigin(event: H3Event): void {
+	const ok = isSameOriginRequest({
+		method: event.method,
+		originHeader: getRequestHeader(event, "origin"),
+		refererHeader: getRequestHeader(event, "referer"),
+		hostHeader: getRequestHeader(event, "host"),
+		forwardedHostHeader: getRequestHeader(event, "x-forwarded-host"),
+	});
+	if (!ok) {
+		throw createError({
+			statusCode: 403,
+			statusMessage: "Forbidden",
+			message: "درخواست نامعتبر است (خطای امنیتی مبدا)",
+		});
+	}
+}
+
 export function setAdminSessionCookie(event: H3Event, user: AdminUser): void {
 	const key = getSigningKeyFromEvent(event);
 	const token = signAdminToken(user, key);
@@ -56,20 +77,60 @@ export function clearAdminSessionCookie(event: H3Event): void {
 	});
 }
 
-export function getAdminSession(event: H3Event): AdminSessionPayload | null {
+export async function revokeAdminSession(session: AdminSessionPayload | null): Promise<void> {
+	if (!session?.jti) return;
+	const nowSeconds = Math.floor(Date.now() / 1000);
+	const remainingSeconds = Math.max(1, session.exp - nowSeconds);
+	try {
+		const storage = useStorage("cache");
+		await storage.setItem(
+			`${REVOKED_JTI_PREFIX}${session.jti}`,
+			{ exp: session.exp },
+			{ ttl: remainingSeconds },
+		);
+	} catch (err) {
+		console.warn("[adminAuth] Failed to record revoked session jti:", err);
+	}
+}
+
+async function isSessionRevoked(jti: string): Promise<boolean> {
+	try {
+		const storage = useStorage("cache");
+		const key = `${REVOKED_JTI_PREFIX}${jti}`;
+		const entry = await storage.getItem<{ exp?: number }>(key);
+		if (!entry) return false;
+		const nowSeconds = Math.floor(Date.now() / 1000);
+		if (typeof entry.exp === "number" && entry.exp <= nowSeconds) {
+			await storage.removeItem(key).catch(() => {});
+			return false;
+		}
+		return true;
+	} catch (err) {
+		console.warn("[adminAuth] Failed to check revoked session jti:", err);
+		return false;
+	}
+}
+
+export async function getAdminSession(event: H3Event): Promise<AdminSessionPayload | null> {
 	try {
 		const token = getCookie(event, ADMIN_SESSION_COOKIE);
 		if (!token) return null;
 		const key = getSigningKeyFromEvent(event);
-		return verifyAdminToken(token, key);
+		const payload = verifyAdminToken(token, key);
+		if (!payload) return null;
+		if (await isSessionRevoked(payload.jti)) {
+			return null;
+		}
+		return payload;
 	} catch {
 		return null;
 	}
 }
 
-export function requireAdminSession(event: H3Event): AdminSessionPayload {
-	const session = getAdminSession(event);
-	if (!session) {
+export async function requireAdminSession(event: H3Event): Promise<AdminSessionPayload> {
+	assertSameOrigin(event);
+	const session = await getAdminSession(event);
+	if (!session || !hasPermittedAdminRole(session.roles)) {
 		throw createError({
 			statusCode: 401,
 			statusMessage: "Unauthorized",
@@ -82,7 +143,10 @@ export function requireAdminSession(event: H3Event): AdminSessionPayload {
 export function getWpAdminConfig(event?: H3Event): { wpBase: string; secret: string } {
 	const config = useRuntimeConfig(event);
 	const wpBase = String(config.public.wpBaseUrl || "").replace(/\/$/, "");
-	const secret = String(config.headlessCheckoutSecret || "");
+	const secret = resolveWpAdminSecret(
+		String(config.headlessAdminSecret || ""),
+		String(config.headlessCheckoutSecret || ""),
+	);
 
 	if (!wpBase || !secret) {
 		throw createError({

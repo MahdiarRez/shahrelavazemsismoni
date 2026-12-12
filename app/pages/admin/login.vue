@@ -52,7 +52,7 @@ async function handleSubmit() {
 			class="w-full max-w-md bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
 			<div class="text-center space-y-2">
 				<img
-					src="/logo.jpeg"
+					:src="site.logo"
 					alt="Logo"
 					class="w-14 h-14 rounded-full mx-auto border border-neutral-200 dark:border-neutral-700" />
 				<h1 class="text-xl font-bold">{{ $t("admin.auth.login_title") }}</h1>

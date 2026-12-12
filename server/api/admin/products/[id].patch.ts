@@ -4,7 +4,7 @@ import { updateProductSchema } from "~~/server/utils/adminSchemas";
 import { invalidateCatalogCache } from "~~/server/utils/cacheInvalidation";
 
 export default defineEventHandler(async (event) => {
-	const session = requireAdminSession(event);
+	const session = await requireAdminSession(event);
 	const id = Number(getRouterParam(event, "id"));
 
 	if (!Number.isInteger(id) || id <= 0) {

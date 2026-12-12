@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getRequestIP, readBody } from "h3";
 import {
+	assertSameOrigin,
 	setAdminSessionCookie,
 	wpAdminFetch,
 } from "~~/server/utils/adminAuth";
@@ -7,6 +8,7 @@ import type { AdminUser } from "~~/shared/types/admin";
 import { adminLoginSchema } from "~~/server/utils/adminSchemas";
 
 export default defineEventHandler(async (event) => {
+	assertSameOrigin(event);
 	const body = await readBody(event);
 	const parsed = adminLoginSchema.safeParse(body);
 

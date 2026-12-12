@@ -59,7 +59,7 @@ const handleLogout = async () => {
 					:to="localePath('/admin')"
 					class="flex items-center gap-2.5 min-w-0">
 					<img
-						src="/logo.jpeg"
+						:src="site.logo"
 						alt="Logo"
 						class="w-9 h-9 rounded-full border border-neutral-200 dark:border-neutral-700 flex-shrink-0" />
 					<div class="truncate">
@@ -108,7 +108,7 @@ const handleLogout = async () => {
 					:disabled="isLoggingOut"
 					@click="handleLogout"
 					class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 transition disabled:opacity-50">
-					<UIcon name="i-iconamoon-exit-duotone" size="16" />
+					<UIcon name="i-iconamoon-exit" size="16" />
 					<span class="hidden sm:inline">{{ $t("admin.auth.logout") }}</span>
 				</button>
 			</div>

@@ -109,7 +109,7 @@ function promoteToMain(index: number) {
 						class="w-full h-full object-cover" />
 					<UIcon
 						v-else
-						name="i-iconamoon-image-duotone"
+						name="i-iconamoon-file-image-duotone"
 						size="28"
 						class="text-neutral-400" />
 					<div

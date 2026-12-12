@@ -42,7 +42,9 @@ const isItemUpdating = (key) => updatingItemKeys.value.includes(key);
 										product.variation?.node?.salePrice || product.product?.node?.salePrice
 									"
 									:regular-price="
-										product.variation?.node?.regularPrice || product.product?.node?.regularPrice
+										product.variation?.node?.regularPrice ||
+										product.product?.node?.regularPrice ||
+										product.product?.node?.price
 									"
 									:quantity="product.quantity"
 									variant="cart" />
@@ -50,12 +52,12 @@ const isItemUpdating = (key) => updatingItemKeys.value.includes(key);
 									class="text-xs flex gap-2 font-medium text-neutral-600 opacity-90 dark:text-neutral-300">
 									<div
 										class="flex flex-col items-start gap-1 bidi-auto">
-										<div>
+										<div v-if="product.variation?.attributes?.length">
 											{{ $t("product.size") }} :
 											{{
 												product.variation.attributes
 													.map((attr) =>
-														attr.value.toUpperCase(),
+														(attr.value || "").toUpperCase(),
 													)
 													.join(", ")
 											}}

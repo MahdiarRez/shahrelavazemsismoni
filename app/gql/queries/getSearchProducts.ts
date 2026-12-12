@@ -20,6 +20,21 @@ export const getSearchProductsQuery = gql`
             }
           }
         }
+        ... on SimpleProduct {
+          sku
+          slug
+          name
+          regularPrice
+          salePrice
+          image {
+            sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
+          }
+          galleryImages {
+            nodes {
+              sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
+            }
+          }
+        }
       }
     }
   }

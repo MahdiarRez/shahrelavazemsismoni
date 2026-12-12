@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useClipboard } from "@vueuse/core";
 import { push } from "notivue";
 import { formatJalaliDate, toPersianDigits } from "~~/shared/helpers";
 import type { AdminOrderDetail } from "~~/shared/types/admin";
 import { storePriceToFormattedToman } from "~~/shared/utils/adminCurrency";
+import { ADMIN_ORDER_STATUS_OPTIONS } from "~~/shared/utils/adminOrderStatus";
 
 definePageMeta({
 	layout: "admin",
@@ -55,15 +57,7 @@ watch(
 	{ immediate: true },
 );
 
-const STATUS_OPTIONS = [
-	{ value: "processing", label: "در حال آماده‌سازی (پرداخت‌شده)" },
-	{ value: "completed", label: "تکمیل / تحویل شده" },
-	{ value: "on-hold", label: "در انتظار بررسی" },
-	{ value: "pending", label: "در انتظار پرداخت" },
-	{ value: "cancelled", label: "لغو شده" },
-	{ value: "refunded", label: "مرجوع شده" },
-	{ value: "failed", label: "ناموفق" },
-];
+const { copy, isSupported: isClipboardSupported } = useClipboard({ legacy: true });
 
 const shippingRecipient = computed(() => {
 	if (!order.value) return null;
@@ -138,8 +132,12 @@ async function handleAddNote() {
 
 async function copyText(text: string, label: string) {
 	if (!text) return;
+	if (!isClipboardSupported.value) {
+		push.error("مرورگر شما از کپی خودکار پشتیبانی نمی‌کند");
+		return;
+	}
 	try {
-		await navigator.clipboard.writeText(text);
+		await copy(text);
 		push.success(`${label} کپی شد`);
 	} catch {
 		push.error("کپی انجام نشد");
@@ -444,7 +442,7 @@ function printPackingSlip() {
 							v-model="statusInput"
 							class="w-full h-10 px-3 rounded-xl text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
 							<option
-								v-for="opt in STATUS_OPTIONS"
+								v-for="opt in ADMIN_ORDER_STATUS_OPTIONS"
 								:key="opt.value"
 								:value="opt.value">
 								{{ opt.label }}

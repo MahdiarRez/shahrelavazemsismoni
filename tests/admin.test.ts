@@ -9,10 +9,12 @@ import {
 } from "../shared/utils/adminCurrency.ts";
 import {
 	deriveSigningKey,
+	isSameOriginRequest,
+	resolveWpAdminSecret,
 	signAdminToken,
 	verifyAdminToken,
 } from "../server/utils/adminToken.ts";
-import type { AdminUser } from "../shared/types/admin.ts";
+import type { AdminSessionPayload, AdminUser } from "../shared/types/admin.ts";
 import {
 	adminLoginSchema,
 	createProductSchema,
@@ -20,6 +22,11 @@ import {
 	updateProductSchema,
 } from "../server/utils/adminSchemas.ts";
 import { isCatalogCacheKey } from "../server/utils/cacheInvalidation.ts";
+import {
+	ADMIN_ORDER_STATUS_OPTIONS,
+	ADMIN_ORDER_STATUS_TABS,
+	getOrderStatusInfo,
+} from "../shared/utils/adminOrderStatus.ts";
 
 describe("adminCurrency utilities", () => {
 	it("converts IRR (Rial) prices to Toman and back accurately", () => {
@@ -68,10 +75,18 @@ describe("adminAuth HMAC token signing and verification", () => {
 		const now = 1_700_000_000;
 		const token = signAdminToken(testUser, key, now);
 
-		const decoded = verifyAdminToken(token, key, now + 60);
+		const decoded: AdminSessionPayload | null = verifyAdminToken(token, key, now + 60);
 		assert.ok(decoded);
 		assert.equal(decoded.id, 1);
 		assert.equal(decoded.username, "admin");
+		assert.equal(typeof decoded.jti, "string");
+		assert.ok(decoded.jti.length >= 16);
+
+		// Different tokens get distinct jti values
+		const token2 = signAdminToken(testUser, key, now);
+		const decoded2 = verifyAdminToken(token2, key, now + 60);
+		assert.ok(decoded2);
+		assert.notEqual(decoded.jti, decoded2.jti);
 
 		// Expired after 24 hours
 		assert.equal(verifyAdminToken(token, key, now + 60 * 60 * 24 + 1), null);
@@ -83,13 +98,114 @@ describe("adminAuth HMAC token signing and verification", () => {
 
 		// Tampered payload
 		const fakePayload = Buffer.from(
-			JSON.stringify({ ...testUser, id: 99, exp: now + 9999 }),
+			JSON.stringify({ ...testUser, id: 99, exp: now + 9999, jti: "fake-jti" }),
 		).toString("base64url");
 		assert.equal(verifyAdminToken(`${fakePayload}.${sigPart}`, key, now + 10), null);
 
 		// Wrong key
 		const otherKey = deriveSigningKey("another-secret-admin-key-987654", "");
 		assert.equal(verifyAdminToken(token, otherKey, now + 10), null);
+	});
+
+	it("accepts shop_manager role and rejects tokens without administrator/shop_manager roles", () => {
+		const key = deriveSigningKey("super-secret-admin-key-123456", "");
+		const now = 1_700_000_000;
+
+		const managerToken = signAdminToken({ ...testUser, roles: ["shop_manager"] }, key, now);
+		assert.ok(verifyAdminToken(managerToken, key, now + 10));
+
+		const customerToken = signAdminToken({ ...testUser, roles: ["customer"] }, key, now);
+		assert.equal(verifyAdminToken(customerToken, key, now + 10), null);
+
+		const subscriberToken = signAdminToken({ ...testUser, roles: ["subscriber"] }, key, now);
+		assert.equal(verifyAdminToken(subscriberToken, key, now + 10), null);
+
+		const emptyRolesToken = signAdminToken({ ...testUser, roles: [] }, key, now);
+		assert.equal(verifyAdminToken(emptyRolesToken, key, now + 10), null);
+	});
+
+	it("resolves WP admin shared secret with headlessAdminSecret taking precedence", () => {
+		assert.equal(
+			resolveWpAdminSecret("dedicated-admin-secret", "checkout-secret"),
+			"dedicated-admin-secret",
+		);
+		assert.equal(resolveWpAdminSecret("", "checkout-secret"), "checkout-secret");
+		assert.equal(resolveWpAdminSecret("   ", "checkout-secret"), "checkout-secret");
+		assert.equal(resolveWpAdminSecret("", ""), "");
+	});
+
+	it("enforces same-origin CSRF check on mutating methods and allows safe methods", () => {
+		// Safe GET bypasses Origin/Referer checks
+		assert.equal(
+			isSameOriginRequest({ method: "GET", hostHeader: "shahrsismoony.ir" }),
+			true,
+		);
+		assert.equal(
+			isSameOriginRequest({
+				method: "HEAD",
+				originHeader: "https://evil.example",
+				hostHeader: "shahrsismoony.ir",
+			}),
+			true,
+		);
+
+		// Valid same-origin Origin header
+		assert.equal(
+			isSameOriginRequest({
+				method: "POST",
+				originHeader: "https://shahrsismoony.ir",
+				hostHeader: "shahrsismoony.ir",
+			}),
+			true,
+		);
+
+		// Valid reverse-proxy x-forwarded-host match
+		assert.equal(
+			isSameOriginRequest({
+				method: "PATCH",
+				originHeader: "https://shahrsismoony.ir",
+				hostHeader: "127.0.0.1:3000",
+				forwardedHostHeader: "shahrsismoony.ir",
+			}),
+			true,
+		);
+
+		// Valid Referer fallback when Origin is absent
+		assert.equal(
+			isSameOriginRequest({
+				method: "DELETE",
+				refererHeader: "https://shahrsismoony.ir/admin/products/12",
+				hostHeader: "shahrsismoony.ir",
+			}),
+			true,
+		);
+
+		// Rejects cross-origin Origin
+		assert.equal(
+			isSameOriginRequest({
+				method: "POST",
+				originHeader: "https://evil.example",
+				hostHeader: "shahrsismoony.ir",
+			}),
+			false,
+		);
+
+		// Rejects Origin: null or missing Origin + Referer on mutating requests
+		assert.equal(
+			isSameOriginRequest({
+				method: "POST",
+				originHeader: "null",
+				hostHeader: "shahrsismoony.ir",
+			}),
+			false,
+		);
+		assert.equal(
+			isSameOriginRequest({
+				method: "POST",
+				hostHeader: "shahrsismoony.ir",
+			}),
+			false,
+		);
 	});
 });
 
@@ -102,25 +218,36 @@ describe("adminSchemas validation and normalization", () => {
 	it("normalizes Persian digits in product prices and stock", () => {
 		const res = createProductSchema.safeParse({
 			name: "کالسکه نوزاد",
-			type: "simple",
 			regular_price: "۱۲۵۰۰۰۰",
 			sale_price: "۹۹۰۰۰۰",
 			stock_quantity: "۱۲",
 		});
 		assert.equal(res.success, true);
 		if (res.success) {
+			assert.equal(res.data.type, "simple");
+			assert.equal(res.data.status, "publish");
+			assert.equal(res.data.featured, false);
+			assert.equal(res.data.sync_variations, true);
 			assert.equal(res.data.regular_price, "1250000");
 			assert.equal(res.data.sale_price, "990000");
 			assert.equal(res.data.stock_quantity, 12);
 		}
 	});
 
-	it("allows partial quick-edit updates", () => {
+	it("allows partial quick-edit updates without injecting create defaults", () => {
 		const res = updateProductSchema.safeParse({
-			status: "draft",
 			stock_status: "outofstock",
 		});
 		assert.equal(res.success, true);
+		if (res.success) {
+			assert.equal(res.data.stock_status, "outofstock");
+			assert.equal(res.data.type, undefined);
+			assert.equal(res.data.status, undefined);
+			assert.equal(res.data.featured, undefined);
+			assert.equal(res.data.sync_variations, undefined);
+			assert.equal("featured" in res.data, false);
+			assert.equal("sync_variations" in res.data, false);
+		}
 	});
 
 	it("normalizes Persian digits in order post_tracking_code and validates status", () => {
@@ -141,11 +268,55 @@ describe("adminSchemas validation and normalization", () => {
 });
 
 describe("cacheInvalidation key matching", () => {
-	it("matches storefront catalog cache keys and ignores unrelated keys", () => {
-		assert.equal(isCatalogCacheKey("nitro:handlers:_:products:abc123.json"), true);
-		assert.equal(isCatalogCacheKey("nitro:handlers:_:product:sku123.json"), true);
-		assert.equal(isCatalogCacheKey("nitro:handlers:_:categories:categories.json"), true);
-		assert.equal(isCatalogCacheKey("nitro:handlers:_:search:q.json"), true);
+	it("matches real Nitro escaped cachedEventHandler keys for catalog endpoints", () => {
+		// Actual Nitro escapeKey(url) format: String(key).replace(/\W/g, "")
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apiproductsfirst21orderbyDESC.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apiproducts.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apiproductskuSH101.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apiproduct.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:categories.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apicategories.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apisearchsearchD8A8D8B1.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:products.json"), true);
+		// With optional cache: prefix
+		assert.equal(isCatalogCacheKey("cache:nitro:handlers:_:apiproductskuSH101.json"), true);
+		// Raw URL keys (fallback)
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:/api/products?first=21.json"), true);
+	});
+
+	it("matches Nitro SSR routeRules SWR keys for catalog pages", () => {
+		assert.equal(isCatalogCacheKey("nitro:routes:_:index.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:en.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:shop.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:enshop.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:productSKU123slug.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:enproductSKU123.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:products.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:categories.a1b2c3.json"), true);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:encategories.a1b2c3.json"), true);
+	});
+
+	it("ignores admin revoked sessions, i18n, cart, orders, and non-catalog routes", () => {
+		assert.equal(isCatalogCacheKey("admin:revoked:550e8400-e29b-41d4-a716-446655440000"), false);
+		assert.equal(isCatalogCacheKey("nitro:handlers:i18n:fa-abc123.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apicart.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:handlers:_:apiadminproducts.json"), false);
 		assert.equal(isCatalogCacheKey("nitro:handlers:_:orders:123.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:admin.a1b2c3.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:enadmin.a1b2c3.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:cart.a1b2c3.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:encart.a1b2c3.json"), false);
+		assert.equal(isCatalogCacheKey("nitro:routes:_:tracking.a1b2c3.json"), false);
+	});
+});
+
+describe("adminOrderStatus single source of truth", () => {
+	it("resolves known statuses (with or without wc- prefix) and falls back safely", () => {
+		assert.equal(getOrderStatusInfo("processing").label, "در حال آماده‌سازی");
+		assert.equal(getOrderStatusInfo("wc-completed").label, "تکمیل / تحویل شده");
+		assert.equal(getOrderStatusInfo("custom-status").label, "custom-status");
+		assert.equal(getOrderStatusInfo("").label, "نامشخص");
+		assert.equal(ADMIN_ORDER_STATUS_TABS[0].key, "any");
+		assert.equal(ADMIN_ORDER_STATUS_TABS.length, ADMIN_ORDER_STATUS_OPTIONS.length + 1);
 	});
 });

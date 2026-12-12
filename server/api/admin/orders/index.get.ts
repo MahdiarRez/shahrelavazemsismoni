@@ -2,7 +2,7 @@ import { defineEventHandler, getQuery } from "h3";
 import { requireAdminSession, wpAdminFetch } from "~~/server/utils/adminAuth";
 
 export default defineEventHandler(async (event) => {
-	const session = requireAdminSession(event);
+	const session = await requireAdminSession(event);
 	const query = getQuery(event);
 
 	return await wpAdminFetch(event, "/orders", {

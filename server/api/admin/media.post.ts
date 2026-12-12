@@ -5,7 +5,7 @@ const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/we
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
 
 export default defineEventHandler(async (event) => {
-	const session = requireAdminSession(event);
+	const session = await requireAdminSession(event);
 	const parts = await readMultipartFormData(event);
 	const filePart = parts?.find((p) => p.name === "file");
 
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const mime = (filePart.type || "").toLowerCase();
-	if (mime && !ALLOWED_TYPES.has(mime)) {
+	if (!mime || !ALLOWED_TYPES.has(mime)) {
 		throw createError({
 			statusCode: 400,
 			message: "فقط فایل‌های تصویری JPG، PNG، WebP و GIF مجاز هستند",

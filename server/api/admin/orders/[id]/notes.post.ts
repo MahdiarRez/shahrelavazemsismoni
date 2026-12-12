@@ -3,7 +3,7 @@ import { requireAdminSession, wpAdminFetch } from "~~/server/utils/adminAuth";
 import { addOrderNoteSchema } from "~~/server/utils/adminSchemas";
 
 export default defineEventHandler(async (event) => {
-	const session = requireAdminSession(event);
+	const session = await requireAdminSession(event);
 	const id = Number(getRouterParam(event, "id"));
 
 	if (!Number.isInteger(id) || id <= 0) {

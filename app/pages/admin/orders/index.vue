@@ -2,6 +2,7 @@
 import { formatJalaliDate, toPersianDigits } from "~~/shared/helpers";
 import type { AdminOrderSummary } from "~~/shared/types/admin";
 import { storePriceToFormattedToman } from "~~/shared/utils/adminCurrency";
+import { ADMIN_ORDER_STATUS_TABS } from "~~/shared/utils/adminOrderStatus";
 
 definePageMeta({
 	layout: "admin",
@@ -22,20 +23,10 @@ const statusFilter = ref((route.query.status || "any").toString());
 const search = ref((route.query.search || "").toString());
 const page = ref(Number(route.query.page || 1) || 1);
 
-const STATUS_TABS = [
-	{ key: "any", label: "همه" },
-	{ key: "processing", label: "آماده‌سازی" },
-	{ key: "completed", label: "تکمیل‌شده" },
-	{ key: "on-hold", label: "در انتظار بررسی" },
-	{ key: "pending", label: "در انتظار پرداخت" },
-	{ key: "cancelled", label: "لغو شده" },
-	{ key: "refunded", label: "مرجوع شده" },
-	{ key: "failed", label: "ناموفق" },
-];
-
 const {
 	data: ordersData,
 	pending,
+	error,
 	refresh,
 } = await useAsyncData<{
 	items: AdminOrderSummary[];
@@ -56,15 +47,32 @@ const {
 			},
 		}),
 	{
-		watch: [page, statusFilter],
+		watch: [page],
 	},
 );
 
 const currency = computed(() => ordersData.value?.currency || "IRR");
 
+function syncQueryToUrl() {
+	router.replace({
+		query: {
+			...(statusFilter.value !== "any" ? { status: statusFilter.value } : {}),
+			...(search.value ? { search: search.value } : {}),
+		},
+	});
+}
+
+function triggerFilterReload() {
+	syncQueryToUrl();
+	if (page.value !== 1) {
+		page.value = 1;
+	} else {
+		refresh();
+	}
+}
+
 const debouncedSearch = useDebounceFn(() => {
-	page.value = 1;
-	refresh();
+	triggerFilterReload();
 }, 350);
 
 watch(search, () => {
@@ -72,14 +80,9 @@ watch(search, () => {
 });
 
 function selectStatus(key: string) {
+	if (statusFilter.value === key) return;
 	statusFilter.value = key;
-	page.value = 1;
-	router.replace({
-		query: {
-			...(key !== "any" ? { status: key } : {}),
-			...(search.value ? { search: search.value } : {}),
-		},
-	});
+	triggerFilterReload();
 }
 </script>
 
@@ -105,7 +108,7 @@ function selectStatus(key: string) {
 		<!-- Status Filter Tabs -->
 		<div class="flex items-center gap-2 overflow-x-auto pb-1">
 			<button
-				v-for="tab in STATUS_TABS"
+				v-for="tab in ADMIN_ORDER_STATUS_TABS"
 				:key="tab.key"
 				type="button"
 				@click="selectStatus(tab.key)"
@@ -145,6 +148,21 @@ function selectStatus(key: string) {
 			</div>
 		</div>
 
+		<!-- Error Banner -->
+		<div
+			v-if="error"
+			class="p-4 sm:p-5 rounded-3xl bg-red-500/10 border border-red-500/20 flex flex-wrap items-center justify-between gap-3">
+			<p class="text-xs sm:text-sm font-medium text-red-600 dark:text-red-400">
+				خطا در دریافت لیست سفارش‌ها از سرور. لطفاً دوباره تلاش کنید.
+			</p>
+			<button
+				type="button"
+				@click="refresh()"
+				class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">
+				تلاش مجدد
+			</button>
+		</div>
+
 		<!-- Loading -->
 		<div v-if="pending && !ordersData" class="space-y-3">
 			<div
@@ -154,7 +172,16 @@ function selectStatus(key: string) {
 		</div>
 
 		<!-- Orders List -->
-		<div v-else-if="ordersData?.items?.length" class="space-y-3">
+		<div
+			v-else-if="ordersData?.items?.length"
+			class="space-y-3 transition-opacity duration-150"
+			:class="{ 'opacity-60 pointer-events-none': pending }">
+			<div
+				v-if="pending"
+				class="flex items-center justify-center gap-2 text-xs text-neutral-500 py-1">
+				<UIcon name="i-svg-spinners-90-ring-with-bg" size="15" />
+				<span>در حال بروزرسانی سفارش‌ها...</span>
+			</div>
 			<NuxtLink
 				v-for="order in ordersData.items"
 				:key="order.id"
@@ -234,7 +261,7 @@ function selectStatus(key: string) {
 		</div>
 
 		<div
-			v-else
+			v-else-if="!error"
 			class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-10 text-center">
 			<p class="text-sm font-medium text-neutral-500">سفارشی یافت نشد.</p>
 		</div>

@@ -81,6 +81,7 @@ export default defineNuxtConfig({
         wcConsumerKey: "",
         wcConsumerSecret: "",
         headlessCheckoutSecret: "",
+        headlessAdminSecret: "",
         adminSessionSecret: "",
 
         public: {

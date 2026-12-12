@@ -63,9 +63,21 @@ const sortedVariations = computed(() => {
 	});
 });
 
-// مدیریت انتخاب پیش‌فرض Variation
+// مدیریت انتخاب پیش‌فرض Variation و ریست هنگام تغییر محصول در ناوبری کلاینت
+watch(routeSku, () => {
+	selectedVariation.value = null;
+});
+
 watchEffect(() => {
-	if (sortedVariations.value.length > 0 && !selectedVariation.value) {
+	if (sortedVariations.value.length === 0) {
+		selectedVariation.value = null;
+		return;
+	}
+	const currentId = selectedVariation.value?.databaseId;
+	const stillValid =
+		currentId &&
+		sortedVariations.value.some((v) => v.databaseId === currentId);
+	if (!stillValid) {
 		const variationInStock = sortedVariations.value.find(
 			(v) => v.stockStatus === "IN_STOCK",
 		);
@@ -75,12 +87,14 @@ watchEffect(() => {
 
 const hasVariations = computed(() => sortedVariations.value.length > 0);
 
-const displayRegularPrice = computed(
-	() => selectedVariation.value?.regularPrice || product.value?.regularPrice,
+const displayRegularPrice = computed(() =>
+	hasVariations.value
+		? selectedVariation.value?.regularPrice || product.value?.regularPrice
+		: product.value?.regularPrice,
 );
 
 const displaySalePrice = computed(() => {
-	if (selectedVariation.value) {
+	if (hasVariations.value && selectedVariation.value) {
 		return selectedVariation.value.salePrice || null;
 	}
 	return product.value?.salePrice || null;
@@ -201,16 +215,16 @@ const onAddToCart = () => {
 							{{ product.name }}
 						</h1>
 						<NuxtLink
+							v-if="product.productCategories?.nodes?.[0]?.slug"
 							:to="
 								localePath(
 									`/shop?category=${encodeURIComponent(
-										product.productCategories?.nodes[0]
-											?.slug,
+										product.productCategories.nodes[0].slug,
 									)}`,
 								)
 							"
 							class="text-sm font-medium mb-1 text-right opacity-50 block md:hover:text-primary-600 md:hover:opacity-90 transition-all duration-300 cursor-pointer">
-							{{ product.productCategories?.nodes[0]?.name }}
+							{{ product.productCategories.nodes[0].name }}
 						</NuxtLink>
 						<ProductPrice
 							:sale-price="displaySalePrice"

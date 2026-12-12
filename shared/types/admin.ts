@@ -6,6 +6,11 @@ export interface AdminUser {
 	roles: string[];
 }
 
+export interface AdminSessionPayload extends AdminUser {
+	exp: number;
+	jti: string;
+}
+
 export interface AdminImage {
 	id: number;
 	url: string;

@@ -20,6 +20,13 @@ const emit = defineEmits<{
 const { adminFetch, notifyError } = useAdminApi();
 const isSaving = ref(false);
 
+const isOpen = computed({
+	get: () => Boolean(props.product),
+	set: (val: boolean) => {
+		if (!val) emit("close");
+	},
+});
+
 const form = reactive({
 	status: "publish",
 	regularPriceToman: "",
@@ -85,12 +92,22 @@ async function handleSave() {
 </script>
 
 <template>
-	<div
-		v-if="product"
-		class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
-		@click.self="emit('close')">
+	<UModal
+		v-model="isOpen"
+		:ui="{
+			width: 'w-full sm:max-w-md',
+			rounded: 'rounded-3xl',
+			background: 'bg-white dark:bg-neutral-900',
+			ring: 'ring-1 ring-neutral-200 dark:ring-neutral-800',
+			shadow: 'shadow-xl',
+			overlay: {
+				background: 'bg-black/50 backdrop-blur-sm',
+			},
+			container: 'items-center',
+		}">
 		<div
-			class="w-full max-w-md bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 shadow-xl space-y-4 text-right"
+			v-if="product"
+			class="p-5 space-y-4 text-right"
 			dir="rtl">
 			<div class="flex items-start justify-between gap-2">
 				<div>
@@ -99,6 +116,7 @@ async function handleSave() {
 				</div>
 				<button
 					type="button"
+					aria-label="بستن"
 					@click="emit('close')"
 					class="p-1.5 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800">
 					<UIcon name="i-iconamoon-close-bold" size="18" />
@@ -190,5 +208,5 @@ async function handleSave() {
 				</div>
 			</form>
 		</div>
-	</div>
+	</UModal>
 </template>

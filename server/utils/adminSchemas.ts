@@ -43,13 +43,13 @@ export const productVariationSchema = z.object({
 	attributes: z.record(z.string(), z.string()),
 });
 
-export const createProductSchema = z.object({
+const baseProductSchema = z.object({
 	name: z.string().trim().min(1, "نام محصول الزامی است"),
-	type: z.enum(["simple", "variable"]).default("simple"),
+	type: z.enum(["simple", "variable"]),
 	slug: z.string().trim().optional(),
 	sku: z.string().trim().optional(),
-	status: z.enum(["publish", "draft", "pending", "private"]).default("publish"),
-	featured: z.boolean().optional().default(false),
+	status: z.enum(["publish", "draft", "pending", "private"]),
+	featured: z.boolean().optional(),
 	short_description: z.string().optional(),
 	description: z.string().optional(),
 	category_ids: z.array(z.number().int().positive()).optional(),
@@ -62,10 +62,17 @@ export const createProductSchema = z.object({
 	stock_status: z.enum(["instock", "outofstock", "onbackorder"]).optional(),
 	attributes: z.array(productAttributeSchema).optional(),
 	variations: z.array(productVariationSchema).optional(),
+	sync_variations: z.boolean().optional(),
+});
+
+export const createProductSchema = baseProductSchema.extend({
+	type: z.enum(["simple", "variable"]).default("simple"),
+	status: z.enum(["publish", "draft", "pending", "private"]).default("publish"),
+	featured: z.boolean().optional().default(false),
 	sync_variations: z.boolean().optional().default(true),
 });
 
-export const updateProductSchema = createProductSchema.partial();
+export const updateProductSchema = baseProductSchema.partial();
 
 export const updateOrderSchema = z.object({
 	status: z
