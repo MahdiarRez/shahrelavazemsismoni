@@ -6,6 +6,7 @@ import {
 	buildAttributeNamePatch,
 	buildVariationStockQuantityPatch,
 	buildVariationStockStatusPatch,
+	renameVariationAttributeKey,
 	type VariationStockStatus,
 } from "~~/shared/utils/adminVariations";
 
@@ -92,6 +93,15 @@ function onAttrNameInput(index: number, nextName: string) {
 	const attr = props.attributes[index];
 	if (!attr) return;
 	updateAttr(index, buildAttributeNamePatch(attr.slug, nextName));
+
+	if (!attr.slug.startsWith("pa_")) {
+		const oldKey = attr.slug.trim() || attr.name.trim();
+		const newKey = nextName.trim();
+		const nextVariations = renameVariationAttributeKey(props.variations, oldKey, newKey);
+		if (nextVariations !== props.variations) {
+			emit("update:variations", nextVariations);
+		}
+	}
 }
 
 function removeAttr(index: number) {

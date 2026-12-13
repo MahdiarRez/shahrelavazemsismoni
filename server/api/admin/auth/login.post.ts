@@ -6,6 +6,7 @@ import {
 } from "~~/server/utils/adminAuth";
 import type { AdminUser } from "~~/shared/types/admin";
 import { adminLoginSchema } from "~~/server/utils/adminSchemas";
+import { hasPermittedAdminRole } from "~~/server/utils/adminToken";
 
 export default defineEventHandler(async (event) => {
 	assertSameOrigin(event);
@@ -29,6 +30,14 @@ export default defineEventHandler(async (event) => {
 			client_ip: clientIp,
 		},
 	});
+
+	if (!hasPermittedAdminRole(res.user?.roles)) {
+		throw createError({
+			statusCode: 403,
+			statusMessage: "Forbidden",
+			message: "این حساب کاربری مجوز ورود به پنل مدیریت را ندارد",
+		});
+	}
 
 	setAdminSessionCookie(event, res.user);
 	return { user: res.user };

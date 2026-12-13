@@ -32,6 +32,7 @@ import {
 	buildAttributeNamePatch,
 	buildVariationStockQuantityPatch,
 	buildVariationStockStatusPatch,
+	renameVariationAttributeKey,
 } from "../shared/utils/adminVariations.ts";
 
 describe("adminCurrency utilities", () => {
@@ -389,6 +390,27 @@ describe("adminVariations attribute and stock state helpers", () => {
 			),
 			{ stockStatus: "instock" },
 		);
+	});
+
+	it("renames custom variation attribute keys in place and ignores empty or unchanged keys", () => {
+		const initial = [
+			{ id: 10, attributes: { سایز: "S", pa_color: "آبی" } },
+			{ id: 11, attributes: { سایز: "M", pa_color: "قرمز" } },
+		];
+
+		const renamed = renameVariationAttributeKey(initial, "سایز", "سایز کفش");
+		assert.deepEqual(renamed, [
+			{ id: 10, attributes: { "سایز کفش": "S", pa_color: "آبی" } },
+			{ id: 11, attributes: { "سایز کفش": "M", pa_color: "قرمز" } },
+		]);
+		// Original objects remain immutable
+		assert.deepEqual(initial[0].attributes, { سایز: "S", pa_color: "آبی" });
+
+		// No-op when oldKey/newKey are empty, equal, or absent
+		assert.equal(renameVariationAttributeKey(initial, "", "سایز کفش"), initial);
+		assert.equal(renameVariationAttributeKey(initial, "سایز", "   "), initial);
+		assert.equal(renameVariationAttributeKey(initial, "سایز", "سایز"), initial);
+		assert.equal(renameVariationAttributeKey(initial, "مدل", "طرح"), initial);
 	});
 });
 

@@ -747,7 +747,7 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
         }
         $product->set_sku($sku);
     }
-    if ($is_create && $product->get_sku() === '') {
+    if (($is_create || array_key_exists('sku', $params)) && $product->get_sku() === '') {
         // Generate clean fallback SKU because the storefront product route resolves by SKU
         $product->set_sku('SKU-' . strtoupper(substr(md5(uniqid('', true)), 0, 8)));
     }
@@ -1221,7 +1221,28 @@ function headless_admin_list_orders(WP_REST_Request $request) {
             $phone = (strlen($clean) === 10) ? '0' . $clean : $clean;
             $args['billing_phone'] = $phone;
         } elseif (empty($args['meta_query'])) {
-            $args['s'] = $search;
+            $use_hpos = class_exists('\Automattic\WooCommerce\Utilities\OrderUtil')
+                && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+            if ($use_hpos) {
+                $args['s'] = $search;
+            } elseif (function_exists('wc_order_search')) {
+                $matched_ids = array_values(array_filter(array_map('absint', (array) wc_order_search($search))));
+                if (empty($matched_ids)) {
+                    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+                    return new WP_REST_Response([
+                        'items'         => [],
+                        'total'         => 0,
+                        'total_pages'   => 1,
+                        'page'          => 1,
+                        'per_page'      => $per_page,
+                        'status_counts' => headless_admin_order_status_counts(),
+                        'currency'      => $currency,
+                    ], 200);
+                }
+                $args['post__in'] = $matched_ids;
+            } else {
+                $args['s'] = $search;
+            }
         }
     }
 

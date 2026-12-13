@@ -18,6 +18,38 @@ export function buildAttributeNamePatch(
 	return { name: nextName };
 }
 
+export function renameVariationAttributeKey<
+	T extends { attributes: Record<string, string> },
+>(variations: T[], oldKey: string, newKey: string): T[] {
+	const from = oldKey.trim();
+	const to = newKey.trim();
+	if (!from || !to || from === to) {
+		return variations;
+	}
+
+	let changed = false;
+	const next = variations.map((variation) => {
+		if (!Object.prototype.hasOwnProperty.call(variation.attributes, from)) {
+			return variation;
+		}
+		changed = true;
+		const nextAttributes: Record<string, string> = {};
+		for (const [k, v] of Object.entries(variation.attributes)) {
+			if (k === from) {
+				nextAttributes[to] = v;
+			} else if (k !== to) {
+				nextAttributes[k] = v;
+			}
+		}
+		return {
+			...variation,
+			attributes: nextAttributes,
+		};
+	});
+
+	return changed ? next : variations;
+}
+
 export function buildVariationStockQuantityPatch(
 	rawValue: string,
 ): Partial<VariationStockState> {
