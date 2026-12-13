@@ -17,7 +17,10 @@ const { adminFetch } = useAdminApi();
 
 const productId = computed(() => route.params.id as string);
 
-const [{ data: meta }, { data: prodRes, pending, error, refresh }] = await Promise.all([
+const [
+	{ data: meta, pending: metaPending, error: metaError, refresh: refreshMeta },
+	{ data: prodRes, pending: prodPending, error: prodError, refresh: refreshProd },
+] = await Promise.all([
 	useAsyncData<AdminMetaResponse>("admin-meta", () =>
 		adminFetch<AdminMetaResponse>("/api/admin/meta"),
 	),
@@ -27,6 +30,14 @@ const [{ data: meta }, { data: prodRes, pending, error, refresh }] = await Promi
 		{ watch: [productId] },
 	),
 ]);
+
+const pending = computed(() => prodPending.value || metaPending.value);
+const loadError = computed(() => prodError.value || metaError.value);
+const isReady = computed(() => Boolean(meta.value && prodRes.value?.product));
+
+async function refresh() {
+	await Promise.all([refreshMeta(), refreshProd()]);
+}
 
 function onSaved(updated: AdminProduct) {
 	if (prodRes.value) {
@@ -40,9 +51,9 @@ async function onDeleted() {
 </script>
 
 <template>
-	<div v-if="pending && !prodRes" class="h-72 rounded-3xl bg-neutral-200/70 dark:bg-neutral-800/70 animate-pulse" />
+	<div v-if="pending && !isReady" class="h-72 rounded-3xl bg-neutral-200/70 dark:bg-neutral-800/70 animate-pulse" />
 	<div
-		v-else-if="error && !prodRes"
+		v-else-if="loadError && !isReady"
 		class="p-6 rounded-3xl bg-red-500/10 border border-red-500/20 text-center space-y-3">
 		<p class="text-sm font-medium text-red-600 dark:text-red-400">
 			محصول یافت نشد یا خطایی رخ داد.

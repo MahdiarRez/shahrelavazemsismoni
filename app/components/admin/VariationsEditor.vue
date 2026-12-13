@@ -2,6 +2,12 @@
 import { push } from "notivue";
 import { toEnglishDigits, toPersianDigits } from "~~/shared/helpers";
 import type { AdminGlobalAttribute } from "~~/shared/types/admin";
+import {
+	buildAttributeNamePatch,
+	buildVariationStockQuantityPatch,
+	buildVariationStockStatusPatch,
+	type VariationStockStatus,
+} from "~~/shared/utils/adminVariations";
 
 export interface EditableAttribute {
 	name: string;
@@ -82,6 +88,12 @@ function updateAttr(index: number, patch: Partial<EditableAttribute>) {
 	emit("update:attributes", next);
 }
 
+function onAttrNameInput(index: number, nextName: string) {
+	const attr = props.attributes[index];
+	if (!attr) return;
+	updateAttr(index, buildAttributeNamePatch(attr.slug, nextName));
+}
+
 function removeAttr(index: number) {
 	emit(
 		"update:attributes",
@@ -152,6 +164,16 @@ function updateVariation(index: number, patch: Partial<EditableVariation>) {
 		idx === index ? { ...v, ...patch } : v,
 	);
 	emit("update:variations", next);
+}
+
+function onVariationStockStatusChange(index: number, nextStatus: VariationStockStatus) {
+	const current = props.variations[index];
+	if (!current) return;
+	updateVariation(index, buildVariationStockStatusPatch(current, nextStatus));
+}
+
+function onVariationStockQuantityInput(index: number, rawValue: string) {
+	updateVariation(index, buildVariationStockQuantityPatch(rawValue));
 }
 
 function removeVariation(index: number) {
@@ -234,7 +256,7 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 						<label class="block text-[11px] text-neutral-500 mb-1">نام ویژگی</label>
 						<input
 							:value="attr.name"
-							@input="updateAttr(idx, { name: ($event.target as HTMLInputElement).value })"
+							@input="onAttrNameInput(idx, ($event.target as HTMLInputElement).value)"
 							type="text"
 							placeholder="مثلاً: سایز یا رنگ"
 							class="w-full h-9 px-3 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none" />
@@ -355,7 +377,7 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 							<label class="block text-[11px] text-neutral-500 mb-1">وضعیت موجودی</label>
 							<select
 								:value="v.stockStatus"
-								@change="updateVariation(idx, { stockStatus: ($event.target as HTMLSelectElement).value as any })"
+								@change="onVariationStockStatusChange(idx, ($event.target as HTMLSelectElement).value as VariationStockStatus)"
 								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none">
 								<option value="instock">موجود</option>
 								<option value="outofstock">ناموجود</option>
@@ -365,12 +387,7 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 							<label class="block text-[11px] text-neutral-500 mb-1">تعداد انبار</label>
 							<input
 								:value="v.stockQuantity"
-								@input="
-									updateVariation(idx, {
-										manageStock: true,
-										stockQuantity: ($event.target as HTMLInputElement).value,
-									})
-								"
+								@input="onVariationStockQuantityInput(idx, ($event.target as HTMLInputElement).value)"
 								type="text"
 								inputmode="numeric"
 								dir="ltr"

@@ -204,7 +204,8 @@
 		"featured_information": "اطلاعات محصول",
 		"free_return": "ضمانت بازگشت ۱۵ روزه. برای اطلاعات بیشتر کلیک کنید",
 		"information": "اطلاعات",
-		"shop_similar": "مشاهده محصولات مشابه"
+		"shop_similar": "مشاهده محصولات مشابه",
+		"out_of_stock": "ناموجود"
 	},
 	"cart": {
 		"title": "سبد خرید",

@@ -746,7 +746,8 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
             }
         }
         $product->set_sku($sku);
-    } elseif ($is_create && $product->get_sku() === '') {
+    }
+    if ($is_create && $product->get_sku() === '') {
         // Generate clean fallback SKU because the storefront product route resolves by SKU
         $product->set_sku('SKU-' . strtoupper(substr(md5(uniqid('', true)), 0, 8)));
     }
@@ -1127,7 +1128,7 @@ function headless_admin_serialize_product(WC_Product $product, bool $with_detail
                         $term = get_term_by('slug', $a_val, $a_key);
                         $v_attrs[$a_key] = $term ? $term->name : urldecode((string) $a_val);
                     } else {
-                        $v_attrs[$a_key] = (string) $a_val;
+                        $v_attrs[urldecode((string) $a_key)] = (string) $a_val;
                     }
                 }
                 $v_img_id = (int) $v->get_image_id();

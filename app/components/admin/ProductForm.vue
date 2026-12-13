@@ -99,9 +99,9 @@ function populateFromProduct(p: AdminProduct) {
 			salePriceToman: vSale !== null && vSale > 0 ? String(vSale) : "",
 			manageStock: Boolean(v.manage_stock),
 			stockQuantity:
-				v.stock_quantity !== null && v.stock_quantity !== undefined
+				v.manage_stock && v.stock_quantity !== null && v.stock_quantity !== undefined
 					? String(v.stock_quantity)
-					: "0",
+					: "",
 			stockStatus: (v.stock_status as any) || "instock",
 			attributes: { ...v.attributes },
 		};
@@ -139,10 +139,11 @@ async function handleSubmit() {
 		return;
 	}
 
+	const trimmedSku = form.sku.trim();
 	const payload: Record<string, any> = {
 		name: form.name.trim(),
 		type: form.type,
-		sku: form.sku.trim(),
+		...(trimmedSku || isEdit.value ? { sku: trimmedSku } : {}),
 		slug: form.slug.trim() || undefined,
 		status: form.status,
 		featured: form.featured,

@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {
 	formatToman,
 	getTomanToStoreFactor,
@@ -27,6 +28,11 @@ import {
 	ADMIN_ORDER_STATUS_TABS,
 	getOrderStatusInfo,
 } from "../shared/utils/adminOrderStatus.ts";
+import {
+	buildAttributeNamePatch,
+	buildVariationStockQuantityPatch,
+	buildVariationStockStatusPatch,
+} from "../shared/utils/adminVariations.ts";
 
 describe("adminCurrency utilities", () => {
 	it("converts IRR (Rial) prices to Toman and back accurately", () => {
@@ -260,6 +266,15 @@ describe("adminSchemas validation and normalization", () => {
 			assert.equal(ok.data.post_tracking_code, "123456789012345678901234");
 		}
 
+		const trackingOnly = updateOrderSchema.safeParse({
+			post_tracking_code: "۹۸۷۶۵۴۳۲۱۰",
+		});
+		assert.equal(trackingOnly.success, true);
+		if (trackingOnly.success) {
+			assert.equal(trackingOnly.data.post_tracking_code, "9876543210");
+			assert.equal("status" in trackingOnly.data, false);
+		}
+
 		const badStatus = updateOrderSchema.safeParse({
 			status: "invalid-status",
 		});
@@ -318,5 +333,70 @@ describe("adminOrderStatus single source of truth", () => {
 		assert.equal(getOrderStatusInfo("").label, "نامشخص");
 		assert.equal(ADMIN_ORDER_STATUS_TABS[0].key, "any");
 		assert.equal(ADMIN_ORDER_STATUS_TABS.length, ADMIN_ORDER_STATUS_OPTIONS.length + 1);
+	});
+});
+
+describe("adminVariations attribute and stock state helpers", () => {
+	it("clears stale slug when renaming custom attributes but preserves pa_ taxonomy slugs", () => {
+		assert.deepEqual(buildAttributeNamePatch("size", "color"), { name: "color", slug: "" });
+		assert.deepEqual(buildAttributeNamePatch("سایز", "رنگ"), { name: "رنگ", slug: "" });
+		assert.deepEqual(buildAttributeNamePatch("pa_color", "رنگ جدید"), { name: "رنگ جدید" });
+	});
+
+	it("syncs manageStock and stockStatus on stock quantity input", () => {
+		assert.deepEqual(buildVariationStockQuantityPatch("۵"), {
+			manageStock: true,
+			stockQuantity: "۵",
+			stockStatus: "instock",
+		});
+		assert.deepEqual(buildVariationStockQuantityPatch("0"), {
+			manageStock: true,
+			stockQuantity: "0",
+			stockStatus: "outofstock",
+		});
+		assert.deepEqual(buildVariationStockQuantityPatch(""), {
+			manageStock: false,
+			stockQuantity: "",
+		});
+	});
+
+	it("disables manageStock when manually toggling conflicting stockStatus", () => {
+		assert.deepEqual(
+			buildVariationStockStatusPatch(
+				{ manageStock: true, stockQuantity: "3", stockStatus: "instock" },
+				"outofstock",
+			),
+			{ stockStatus: "outofstock", manageStock: false, stockQuantity: "" },
+		);
+		assert.deepEqual(
+			buildVariationStockStatusPatch(
+				{ manageStock: true, stockQuantity: "0", stockStatus: "outofstock" },
+				"instock",
+			),
+			{ stockStatus: "instock", manageStock: false, stockQuantity: "" },
+		);
+		assert.deepEqual(
+			buildVariationStockStatusPatch(
+				{ manageStock: true, stockQuantity: "0", stockStatus: "outofstock" },
+				"onbackorder",
+			),
+			{ stockStatus: "onbackorder", manageStock: false, stockQuantity: "" },
+		);
+		assert.deepEqual(
+			buildVariationStockStatusPatch(
+				{ manageStock: true, stockQuantity: "2", stockStatus: "instock" },
+				"instock",
+			),
+			{ stockStatus: "instock" },
+		);
+	});
+});
+
+describe("storefront i18n product keys", () => {
+	it("defines product.out_of_stock in both fa-IR and en-GB locales", () => {
+		const fa = JSON.parse(fs.readFileSync(new URL("../i18n/locales/fa-IR.json", import.meta.url), "utf8"));
+		const en = JSON.parse(fs.readFileSync(new URL("../i18n/locales/en-GB.json", import.meta.url), "utf8"));
+		assert.equal(fa.product.out_of_stock, "ناموجود");
+		assert.equal(en.product.out_of_stock, "Out of Stock");
 	});
 });

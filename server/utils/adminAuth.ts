@@ -191,6 +191,9 @@ export async function wpAdminFetch<T>(
 		});
 	} catch (err: any) {
 		const status = err?.response?.status || err?.statusCode || 502;
+		if (options.userId && status === 401) {
+			clearAdminSessionCookie(event);
+		}
 		const rawData = err?.response?._data ?? err?.data;
 		let parsed: any = rawData;
 

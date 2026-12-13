@@ -84,15 +84,22 @@ async function saveTrackingAndStatus(fromTrackingButton = false) {
 				? "completed"
 				: statusInput.value;
 
+		const body: Record<string, any> = {
+			post_tracking_code: trackingInput.value.trim(),
+		};
+		if (targetStatus && targetStatus !== order.value.status) {
+			body.status = targetStatus;
+		}
+		const trimmedNote = statusNoteInput.value.trim();
+		if (trimmedNote) {
+			body.note = trimmedNote;
+		}
+
 		const res = await adminFetch<{ order: AdminOrderDetail; currency: string }>(
 			`/api/admin/orders/${order.value.id}`,
 			{
 				method: "PATCH",
-				body: {
-					status: targetStatus,
-					post_tracking_code: trackingInput.value.trim(),
-					note: statusNoteInput.value.trim() || undefined,
-				},
+				body,
 			},
 		);
 

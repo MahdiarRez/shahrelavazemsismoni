@@ -48,7 +48,11 @@ export const useAdminAuth = () => {
 	const handleUnauthorized = async () => {
 		user.value = null;
 		isAuthChecked.value = true;
-		await navigateTo(localePath("/admin/login"));
+		const loginPath = localePath("/admin/login");
+		const currentPath = useRoute().path.replace(/\/+$/, "") || "/";
+		if (currentPath !== loginPath) {
+			await navigateTo(loginPath);
+		}
 	};
 
 	return {
