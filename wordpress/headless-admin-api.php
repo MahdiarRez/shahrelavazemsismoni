@@ -993,13 +993,28 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
                     $decoded_key = urldecode((string) $attr_key);
                     $clean_key   = sanitize_title($decoded_key);
                     $val_str     = sanitize_text_field(trim((string) $attr_val));
-                    if (taxonomy_exists($decoded_key)) {
-                        $term = get_term_by('name', $val_str, $decoded_key) ?: get_term_by('slug', sanitize_title($val_str), $decoded_key);
+                    $tax_id      = function_exists('wc_attribute_taxonomy_id_by_name')
+                        ? wc_attribute_taxonomy_id_by_name($decoded_key)
+                        : 0;
+                    $full_taxonomy = '';
+                    if ($tax_id > 0) {
+                        if (taxonomy_exists($decoded_key)) {
+                            $full_taxonomy = $decoded_key;
+                        } elseif (function_exists('wc_attribute_taxonomy_slug') && function_exists('wc_attribute_taxonomy_name')) {
+                            $full_taxonomy = wc_attribute_taxonomy_name(wc_attribute_taxonomy_slug($decoded_key));
+                        } elseif (function_exists('wc_attribute_taxonomy_name')) {
+                            $full_taxonomy = wc_attribute_taxonomy_name($decoded_key);
+                        }
+                    }
+
+                    if ($full_taxonomy !== '' && taxonomy_exists($full_taxonomy)) {
+                        $term = get_term_by('name', $val_str, $full_taxonomy)
+                            ?: get_term_by('slug', sanitize_title($val_str), $full_taxonomy);
+                        $mapped_attrs[$full_taxonomy] = $term ? $term->slug : sanitize_title($val_str);
+                    } elseif (taxonomy_exists($decoded_key)) {
+                        $term = get_term_by('name', $val_str, $decoded_key)
+                            ?: get_term_by('slug', sanitize_title($val_str), $decoded_key);
                         $mapped_attrs[$decoded_key] = $term ? $term->slug : sanitize_title($val_str);
-                    } elseif (taxonomy_exists('pa_' . $clean_key)) {
-                        $tax = 'pa_' . $clean_key;
-                        $term = get_term_by('name', $val_str, $tax) ?: get_term_by('slug', sanitize_title($val_str), $tax);
-                        $mapped_attrs[$tax] = $term ? $term->slug : sanitize_title($val_str);
                     } else {
                         $mapped_attrs[$clean_key] = $val_str;
                     }
@@ -1186,6 +1201,10 @@ function headless_admin_list_orders(WP_REST_Request $request) {
         $english = ['0','1','2','3','4','5','6','7','8','9'];
         $clean   = str_replace($arabic, $english, str_replace($persian, $english, $search));
 
+        $use_hpos = class_exists('\Automattic\WooCommerce\Utilities\OrderUtil')
+            && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+        $tracking_matched = false;
+
         if (ctype_digit($clean) && strlen($clean) <= 24) {
             $direct_order = (strlen($clean) <= 8) ? wc_get_order(absint($clean)) : null;
             if ($direct_order instanceof WC_Order && $direct_order->get_status() !== 'trash') {
@@ -1205,24 +1224,47 @@ function headless_admin_list_orders(WP_REST_Request $request) {
                 }
             }
 
-            // Fallback: match postal tracking barcode if longer numeric code (HPOS-compatible)
+            // Fallback: match postal tracking barcode if longer numeric code (HPOS + Legacy CPT)
             if (strlen($clean) >= 10 && !preg_match('/^0?9\d{9}$/', $clean)) {
-                $args['meta_query'] = [
-                    [
-                        'key'     => '_post_tracking_code',
-                        'value'   => $clean,
-                        'compare' => '=',
-                    ],
-                ];
+                if ($use_hpos) {
+                    $args['meta_query'] = [
+                        [
+                            'key'     => '_post_tracking_code',
+                            'value'   => $clean,
+                            'compare' => '=',
+                        ],
+                    ];
+                } else {
+                    $matched_ids = array_values(array_filter(array_map('absint', (array) get_posts([
+                        'post_type'      => 'shop_order',
+                        'post_status'    => 'any',
+                        'meta_key'       => '_post_tracking_code',
+                        'meta_value'     => $clean,
+                        'fields'         => 'ids',
+                        'posts_per_page' => 50,
+                    ]))));
+                    if (empty($matched_ids)) {
+                        $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+                        return new WP_REST_Response([
+                            'items'         => [],
+                            'total'         => 0,
+                            'total_pages'   => 1,
+                            'page'          => 1,
+                            'per_page'      => $per_page,
+                            'status_counts' => headless_admin_order_status_counts(),
+                            'currency'      => $currency,
+                        ], 200);
+                    }
+                    $args['post__in'] = $matched_ids;
+                }
+                $tracking_matched = true;
             }
         }
 
         if (preg_match('/^0?9\d{9}$/', $clean)) {
             $phone = (strlen($clean) === 10) ? '0' . $clean : $clean;
             $args['billing_phone'] = $phone;
-        } elseif (empty($args['meta_query'])) {
-            $use_hpos = class_exists('\Automattic\WooCommerce\Utilities\OrderUtil')
-                && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+        } elseif (!$tracking_matched) {
             if ($use_hpos) {
                 $args['s'] = $search;
             } elseif (function_exists('wc_order_search')) {

@@ -71,13 +71,46 @@ function triggerFilterReload() {
 	}
 }
 
+let skipNextSearchWatch = false;
+
 const debouncedSearch = useDebounceFn(() => {
 	triggerFilterReload();
 }, 350);
 
 watch(search, () => {
+	if (skipNextSearchWatch) {
+		skipNextSearchWatch = false;
+		return;
+	}
 	debouncedSearch();
 });
+
+watch(
+	() => route.query,
+	(q) => {
+		const nextStatus = (q.status || "any").toString();
+		const nextSearch = (q.search || "").toString();
+		const nextPage = Number(q.page || 1) || 1;
+
+		let changed = false;
+		if (nextStatus !== statusFilter.value) {
+			statusFilter.value = nextStatus;
+			changed = true;
+		}
+		if (nextSearch !== search.value) {
+			skipNextSearchWatch = true;
+			search.value = nextSearch;
+			changed = true;
+		}
+		if (nextPage !== page.value) {
+			page.value = nextPage;
+			return;
+		}
+		if (changed) {
+			refresh();
+		}
+	},
+);
 
 function selectStatus(key: string) {
 	if (statusFilter.value === key) return;

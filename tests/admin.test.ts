@@ -412,6 +412,34 @@ describe("adminVariations attribute and stock state helpers", () => {
 		assert.equal(renameVariationAttributeKey(initial, "سایز", "سایز"), initial);
 		assert.equal(renameVariationAttributeKey(initial, "مدل", "طرح"), initial);
 	});
+	it("preserves variation attribute key when clearing custom attribute input before typing a new name", () => {
+		let attr = { name: "سایز", slug: "" };
+		let variations = [
+			{ id: 10, attributes: { سایز: "S", pa_color: "آبی" } },
+			{ id: 11, attributes: { سایز: "M", pa_color: "قرمز" } },
+		];
+
+		// Step 1: user clears the input to ""
+		const clearPatch = buildAttributeNamePatch(attr.slug, "", attr.name);
+		assert.deepEqual(clearPatch, { name: "", slug: "سایز" });
+		const oldKeyAfterClear = attr.slug.trim() || attr.name.trim();
+		variations = renameVariationAttributeKey(variations, oldKeyAfterClear, "");
+		attr = { ...attr, ...clearPatch };
+		assert.deepEqual(variations[0].attributes, { سایز: "S", pa_color: "آبی" });
+
+		// Step 2: user types the new attribute name "مدل"
+		const retypePatch = buildAttributeNamePatch(attr.slug, "مدل", attr.name);
+		assert.deepEqual(retypePatch, { name: "مدل", slug: "" });
+		const oldKeyOnRetype = attr.slug.trim() || attr.name.trim();
+		variations = renameVariationAttributeKey(variations, oldKeyOnRetype, "مدل");
+		attr = { ...attr, ...retypePatch };
+
+		assert.deepEqual(attr, { name: "مدل", slug: "" });
+		assert.deepEqual(variations, [
+			{ id: 10, attributes: { مدل: "S", pa_color: "آبی" } },
+			{ id: 11, attributes: { مدل: "M", pa_color: "قرمز" } },
+		]);
+	});
 });
 
 describe("storefront i18n product keys", () => {

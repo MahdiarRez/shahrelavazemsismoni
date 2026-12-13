@@ -81,17 +81,70 @@ function triggerFilterReload() {
 	}
 }
 
+let skipNextSearchWatch = false;
+let skipNextFilterWatch = false;
+
 const debouncedSearch = useDebounceFn(() => {
 	triggerFilterReload();
 }, 350);
 
 watch(search, () => {
+	if (skipNextSearchWatch) {
+		skipNextSearchWatch = false;
+		return;
+	}
 	debouncedSearch();
 });
 
 watch([category, status, stockStatus], () => {
+	if (skipNextFilterWatch) {
+		skipNextFilterWatch = false;
+		return;
+	}
 	triggerFilterReload();
 });
+
+watch(
+	() => route.query,
+	(q) => {
+		const nextSearch = (q.search || "").toString();
+		const nextCategory = (q.category || "").toString();
+		const nextStatus = (q.status || "any").toString();
+		const nextStockStatus = (q.stock_status || "").toString();
+		const nextPage = Number(q.page || 1) || 1;
+
+		let changed = false;
+		let filterChanged = false;
+		if (nextSearch !== search.value) {
+			skipNextSearchWatch = true;
+			search.value = nextSearch;
+			changed = true;
+		}
+		if (nextCategory !== category.value) {
+			category.value = nextCategory;
+			filterChanged = true;
+		}
+		if (nextStatus !== status.value) {
+			status.value = nextStatus;
+			filterChanged = true;
+		}
+		if (nextStockStatus !== stockStatus.value) {
+			stockStatus.value = nextStockStatus;
+			filterChanged = true;
+		}
+		if (filterChanged) {
+			skipNextFilterWatch = true;
+			changed = true;
+		}
+		if (nextPage !== page.value) {
+			page.value = nextPage;
+			return;
+		}
+		if (changed) {
+			refresh();
+		}
+	},
+);
 
 function onProductQuickUpdated(updated: AdminProduct) {
 	if (!productsData.value) return;

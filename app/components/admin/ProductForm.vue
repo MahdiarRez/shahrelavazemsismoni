@@ -166,14 +166,14 @@ async function handleSubmit() {
 	} else {
 		payload.attributes = form.attributes
 			.map((a) => ({
-				name: a.name.trim() || a.slug.trim(),
+				name: a.name.trim(),
 				slug: a.slug.trim(),
 				options: a.optionsText
 					.split(/[،,|]/)
 					.map((o) => o.trim())
 					.filter(Boolean),
 			}))
-			.filter((a) => a.name && a.options.length > 0);
+			.filter((a) => a.name.length > 0 && a.options.length > 0);
 
 		payload.variations = form.variations.map((v) => ({
 			id: v.id,

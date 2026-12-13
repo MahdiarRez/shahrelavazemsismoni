@@ -92,7 +92,7 @@ function updateAttr(index: number, patch: Partial<EditableAttribute>) {
 function onAttrNameInput(index: number, nextName: string) {
 	const attr = props.attributes[index];
 	if (!attr) return;
-	updateAttr(index, buildAttributeNamePatch(attr.slug, nextName));
+	updateAttr(index, buildAttributeNamePatch(attr.slug, nextName, attr.name));
 
 	if (!attr.slug.startsWith("pa_")) {
 		const oldKey = attr.slug.trim() || attr.name.trim();
@@ -114,10 +114,11 @@ function removeAttr(index: number) {
 function generateVariations() {
 	const validAttrs = props.attributes
 		.map((a) => ({
+			name: a.name.trim(),
 			key: a.slug.trim() || a.name.trim(),
 			options: parseOptions(a.optionsText),
 		}))
-		.filter((a) => a.key && a.options.length > 0);
+		.filter((a) => a.name && a.key && a.options.length > 0);
 
 	if (!validAttrs.length) {
 		push.error("ابتدا حداقل یک ویژگی با مقادیر معتبر وارد کنید (مثال: S، M، L)");

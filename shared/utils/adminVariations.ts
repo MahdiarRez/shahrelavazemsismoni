@@ -11,8 +11,13 @@ export interface VariationStockState {
 export function buildAttributeNamePatch(
 	currentSlug: string,
 	nextName: string,
+	currentName = "",
 ): { name: string; slug?: string } {
 	if (!currentSlug.startsWith("pa_")) {
+		if (nextName.trim() === "") {
+			const preservedKey = currentSlug.trim() || currentName.trim();
+			return { name: nextName, slug: preservedKey };
+		}
 		return { name: nextName, slug: "" };
 	}
 	return { name: nextName };

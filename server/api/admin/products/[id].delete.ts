@@ -14,9 +14,11 @@ export default defineEventHandler(async (event) => {
 	}
 
 	const { force } = getQuery(event);
+	const forceValue = Array.isArray(force) ? force[0] : force;
+	const shouldForce = forceValue === "1" || forceValue === "true";
 	const res = await wpAdminFetch(event, `/products/${id}`, {
 		method: "DELETE",
-		query: force ? { force: "1" } : undefined,
+		query: shouldForce ? { force: "1" } : undefined,
 		userId: session.id,
 	});
 

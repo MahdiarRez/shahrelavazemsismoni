@@ -2,6 +2,7 @@ import { push } from "notivue";
 
 export const useAdminApi = () => {
 	const nuxtApp = useNuxtApp();
+	const requestFetch = useRequestFetch();
 	const { handleUnauthorized } = useAdminAuth();
 
 	const adminFetch = async <T>(
@@ -9,8 +10,7 @@ export const useAdminApi = () => {
 		options: Record<string, any> = {},
 	): Promise<T> => {
 		try {
-			const fetcher = nuxtApp.runWithContext(() => useRequestFetch());
-			return (await fetcher(url, options)) as T;
+			return (await requestFetch(url, options)) as T;
 		} catch (err: any) {
 			const status = err?.statusCode || err?.response?.status;
 			if (status === 401) {
