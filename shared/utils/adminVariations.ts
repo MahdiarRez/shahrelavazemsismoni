@@ -123,7 +123,7 @@ export function buildVariationStockQuantityPatch(
 	const qty = Number(cleanDigits);
 	return {
 		manageStock: true,
-		stockQuantity: rawValue,
+		stockQuantity: cleanDigits,
 		stockStatus: qty > 0 ? "instock" : "outofstock",
 	};
 }

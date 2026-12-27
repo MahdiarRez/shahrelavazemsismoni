@@ -425,22 +425,15 @@ function headless_admin_get_dashboard() {
         })
     ));
 
-    // Out of stock & low stock products
+    // Out of stock & low stock products (including variable products via wc_product_meta_lookup)
     $out_of_stock_res = wc_get_products([
         'limit'        => 8,
         'paginate'     => true,
         'status'       => ['publish', 'private'],
         'stock_status' => 'outofstock',
     ]);
-    $out_of_stock_total = (int) ($out_of_stock_res->total ?? 0);
+    $out_of_stock_total  = (int) ($out_of_stock_res->total ?? 0);
     $low_stock_threshold = (int) get_option('woocommerce_notify_low_stock_amount', 2);
-    $managed_instock = wc_get_products([
-        'limit'        => 50,
-        'status'       => ['publish', 'private'],
-        'stock_status' => 'instock',
-        'orderby'      => 'modified',
-        'order'        => 'DESC',
-    ]);
 
     $attention_products = [];
     $seen_ids = [];
@@ -450,10 +443,61 @@ function headless_admin_get_dashboard() {
             $seen_ids[$p->get_id()] = true;
         }
     }
-    foreach ($managed_instock as $p) {
-        if ($p && !isset($seen_ids[$p->get_id()]) && $p->managing_stock() && (int) $p->get_stock_quantity() <= $low_stock_threshold) {
-            $attention_products[] = headless_admin_serialize_product($p, false);
-            $seen_ids[$p->get_id()] = true;
+
+    if (count($attention_products) < 8) {
+        $lookup_table = $wpdb->prefix . 'wc_product_meta_lookup';
+        $low_stock_parent_ids = array_values(array_filter(array_map('absint', (array) $wpdb->get_col(
+            $wpdb->prepare(
+                "SELECT
+                    CASE
+                        WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
+                        ELSE p.ID
+                    END AS parent_id
+                 FROM {$lookup_table} l
+                 INNER JOIN {$wpdb->posts} p ON p.ID = l.product_id
+                 INNER JOIN {$wpdb->posts} parent ON parent.ID = (
+                    CASE
+                        WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
+                        ELSE p.ID
+                    END
+                 )
+                 WHERE l.stock_status = 'instock'
+                   AND l.stock_quantity IS NOT NULL
+                   AND l.stock_quantity <= %d
+                   AND p.post_type IN ('product', 'product_variation')
+                   AND p.post_status IN ('publish', 'private')
+                   AND parent.post_type = 'product'
+                   AND parent.post_status IN ('publish', 'private')
+                 GROUP BY parent_id
+                 ORDER BY MIN(l.stock_quantity) ASC, MAX(parent.post_modified_gmt) DESC
+                 LIMIT 20",
+                $low_stock_threshold
+            )
+        ))));
+
+        $remaining_ids = [];
+        foreach ($low_stock_parent_ids as $pid) {
+            if (!isset($seen_ids[$pid])) {
+                $remaining_ids[] = $pid;
+                if (count($remaining_ids) >= (8 - count($attention_products))) {
+                    break;
+                }
+            }
+        }
+
+        if (!empty($remaining_ids)) {
+            $low_stock_products = wc_get_products([
+                'include' => $remaining_ids,
+                'limit'   => count($remaining_ids),
+                'status'  => ['publish', 'private'],
+                'orderby' => 'include',
+            ]);
+            foreach ($low_stock_products as $p) {
+                if ($p && !isset($seen_ids[$p->get_id()])) {
+                    $attention_products[] = headless_admin_serialize_product($p, false);
+                    $seen_ids[$p->get_id()] = true;
+                }
+            }
         }
     }
 
@@ -534,22 +578,10 @@ function headless_admin_get_meta() {
         }
     }
 
-    $statuses = [];
-    if (function_exists('wc_get_order_statuses')) {
-        foreach (wc_get_order_statuses() as $slug => $label) {
-            $clean_slug = preg_replace('/^wc-/', '', $slug);
-            $statuses[] = [
-                'slug'  => $clean_slug,
-                'label' => $label,
-            ];
-        }
-    }
-
     return new WP_REST_Response([
-        'currency'       => $currency,
-        'categories'     => $categories,
-        'attributes'     => $attributes,
-        'order_statuses' => $statuses,
+        'currency'   => $currency,
+        'categories' => $categories,
+        'attributes' => $attributes,
     ], 200);
 }
 
@@ -607,9 +639,10 @@ function headless_admin_upload_media(WP_REST_Request $request) {
     ]);
 
     if (!empty($upload['error'])) {
+        error_log('[headless-admin] media upload error: ' . (string) $upload['error']);
         return new WP_REST_Response([
             'code'    => 'wp_upload_failed',
-            'message' => 'خطا در ذخیره‌سازی تصویر: ' . $upload['error'],
+            'message' => 'خطا در ذخیره‌سازی تصویر روی سرور',
         ], 500);
     }
 
@@ -624,6 +657,9 @@ function headless_admin_upload_media(WP_REST_Request $request) {
 
     $attach_id = wp_insert_attachment($attachment, $upload['file']);
     if (is_wp_error($attach_id) || !$attach_id) {
+        if (!empty($upload['file']) && file_exists($upload['file'])) {
+            @unlink($upload['file']);
+        }
         return new WP_REST_Response([
             'code'    => 'attachment_failed',
             'message' => 'خطا در ثبت تصویر در کتابخانه رسانه',
@@ -652,13 +688,16 @@ function headless_admin_list_products(WP_REST_Request $request) {
     $stock_status = sanitize_key((string) ($request->get_param('stock_status') ?? ''));
     $type         = sanitize_key((string) ($request->get_param('type') ?? ''));
 
+    $allowed_statuses = ['publish', 'draft', 'pending', 'private'];
+    $query_statuses   = in_array($status, $allowed_statuses, true) ? [$status] : $allowed_statuses;
+
     $args = [
         'limit'    => $per_page,
         'page'     => $page,
         'paginate' => true,
         'orderby'  => 'date',
         'order'    => 'DESC',
-        'status'   => ($status === 'any' || $status === '') ? ['publish', 'draft', 'pending', 'private'] : [$status],
+        'status'   => $query_statuses,
     ];
 
     if ($category !== '') {
@@ -1086,7 +1125,11 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
                 $product->set_sale_price($sale);
             }
             if (array_key_exists('manage_stock', $params)) {
-                $product->set_manage_stock((bool) $params['manage_stock']);
+                $manage_stock = (bool) $params['manage_stock'];
+                $product->set_manage_stock($manage_stock);
+                if (!$manage_stock) {
+                    $product->set_stock_quantity(null);
+                }
             }
             if ($product->managing_stock()) {
                 if (array_key_exists('stock_quantity', $params) && $params['stock_quantity'] !== '' && $params['stock_quantity'] !== null) {
@@ -1223,7 +1266,11 @@ function headless_admin_apply_and_save_product(WC_Product $product, array $param
                     $variation->set_sale_price($v_sale);
                 }
                 if (array_key_exists('manage_stock', $var_input)) {
-                    $variation->set_manage_stock((bool) $var_input['manage_stock']);
+                    $v_manage_stock = (bool) $var_input['manage_stock'];
+                    $variation->set_manage_stock($v_manage_stock);
+                    if (!$v_manage_stock) {
+                        $variation->set_stock_quantity(null);
+                    }
                 }
                 if ($variation->managing_stock()) {
                     if (array_key_exists('stock_quantity', $var_input) && $var_input['stock_quantity'] !== '' && $var_input['stock_quantity'] !== null) {
@@ -1467,44 +1514,91 @@ function headless_admin_list_orders(WP_REST_Request $request) {
             && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
         $tracking_matched = false;
 
-        if (ctype_digit($clean) && strlen($clean) <= 24) {
-            $direct_order = (strlen($clean) <= 8) ? wc_get_order(absint($clean)) : null;
-            if ($direct_order instanceof WC_Order && $direct_order->get_status() !== 'trash') {
-                $status_matches = ($status === '' || $status === 'any')
-                    || ($direct_order->get_status() === $status);
-                if ($status_matches) {
-                    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
-                    return new WP_REST_Response([
-                        'items'         => [headless_admin_serialize_order_summary($direct_order)],
-                        'total'         => 1,
-                        'total_pages'   => 1,
-                        'page'          => 1,
-                        'per_page'      => $per_page,
-                        'status_counts' => headless_admin_order_status_counts(),
-                        'currency'      => $currency,
-                    ], 200);
+        // Normalize formatted mobile phone inputs (+98 / 0098 / 98 / spaces / hyphens)
+        $phone_candidate = preg_replace('/[\s\-\(\)]+/', '', $clean);
+        if (strpos($phone_candidate, '+98') === 0) {
+            $phone_candidate = '0' . substr($phone_candidate, 3);
+        } elseif (strpos($phone_candidate, '0098') === 0) {
+            $phone_candidate = '0' . substr($phone_candidate, 4);
+        } elseif (strpos($phone_candidate, '98') === 0 && strlen($phone_candidate) === 12) {
+            $phone_candidate = '0' . substr($phone_candidate, 2);
+        }
+        $is_phone_search = (bool) preg_match('/^0?9\d{9}$/', $phone_candidate);
+
+        if ($is_phone_search) {
+            $phone = (strlen($phone_candidate) === 10) ? '0' . $phone_candidate : $phone_candidate;
+            $args['billing_phone'] = $phone;
+        } else {
+            if (ctype_digit($clean) && strlen($clean) <= 8) {
+                $direct_order = wc_get_order(absint($clean));
+                if ($direct_order instanceof WC_Order && $direct_order->get_status() !== 'trash') {
+                    $status_matches = ($status === '' || $status === 'any')
+                        || ($direct_order->get_status() === $status);
+                    if ($status_matches) {
+                        $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+                        return new WP_REST_Response([
+                            'items'         => [headless_admin_serialize_order_summary($direct_order)],
+                            'total'         => 1,
+                            'total_pages'   => 1,
+                            'page'          => 1,
+                            'per_page'      => $per_page,
+                            'status_counts' => headless_admin_order_status_counts(),
+                            'currency'      => $currency,
+                        ], 200);
+                    }
                 }
             }
 
-            // Fallback: match postal tracking barcode if longer numeric code (HPOS + Legacy CPT)
-            if (strlen($clean) >= 10 && !preg_match('/^0?9\d{9}$/', $clean)) {
+            // Match numeric or alphanumeric postal/courier tracking codes (e.g. Post, Tipax) on HPOS + CPT
+            $tracking_candidate = trim($clean);
+            if (
+                preg_match('/^[A-Za-z0-9\-]{8,40}$/', $tracking_candidate)
+                && preg_match_all('/\d/', $tracking_candidate) >= 4
+            ) {
                 if ($use_hpos) {
-                    $args['meta_query'] = [
-                        [
-                            'key'     => '_post_tracking_code',
-                            'value'   => $clean,
-                            'compare' => '=',
+                    $tracking_ids = wc_get_orders([
+                        'type'       => 'shop_order',
+                        'return'     => 'ids',
+                        'limit'      => 50,
+                        'meta_query' => [
+                            [
+                                'key'     => '_post_tracking_code',
+                                'value'   => $tracking_candidate,
+                                'compare' => '=',
+                            ],
                         ],
-                    ];
+                    ]);
+                    if (!empty($tracking_ids)) {
+                        $args['meta_query'] = [
+                            [
+                                'key'     => '_post_tracking_code',
+                                'value'   => $tracking_candidate,
+                                'compare' => '=',
+                            ],
+                        ];
+                        $tracking_matched = true;
+                    }
                 } else {
-                    $matched_ids = array_values(array_filter(array_map('absint', (array) get_posts([
+                    $tracking_ids = array_values(array_filter(array_map('absint', (array) get_posts([
                         'post_type'      => 'shop_order',
                         'post_status'    => 'any',
                         'meta_key'       => '_post_tracking_code',
-                        'meta_value'     => $clean,
+                        'meta_value'     => $tracking_candidate,
                         'fields'         => 'ids',
                         'posts_per_page' => 50,
                     ]))));
+                    if (!empty($tracking_ids)) {
+                        $args['post__in'] = $tracking_ids;
+                        $tracking_matched = true;
+                    }
+                }
+            }
+
+            if (!$tracking_matched) {
+                if ($use_hpos) {
+                    $args['s'] = $search;
+                } elseif (function_exists('wc_order_search')) {
+                    $matched_ids = array_values(array_filter(array_map('absint', (array) wc_order_search($search))));
                     if (empty($matched_ids)) {
                         $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
                         return new WP_REST_Response([
@@ -1518,34 +1612,9 @@ function headless_admin_list_orders(WP_REST_Request $request) {
                         ], 200);
                     }
                     $args['post__in'] = $matched_ids;
+                } else {
+                    $args['s'] = $search;
                 }
-                $tracking_matched = true;
-            }
-        }
-
-        if (preg_match('/^0?9\d{9}$/', $clean)) {
-            $phone = (strlen($clean) === 10) ? '0' . $clean : $clean;
-            $args['billing_phone'] = $phone;
-        } elseif (!$tracking_matched) {
-            if ($use_hpos) {
-                $args['s'] = $search;
-            } elseif (function_exists('wc_order_search')) {
-                $matched_ids = array_values(array_filter(array_map('absint', (array) wc_order_search($search))));
-                if (empty($matched_ids)) {
-                    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
-                    return new WP_REST_Response([
-                        'items'         => [],
-                        'total'         => 0,
-                        'total_pages'   => 1,
-                        'page'          => 1,
-                        'per_page'      => $per_page,
-                        'status_counts' => headless_admin_order_status_counts(),
-                        'currency'      => $currency,
-                    ], 200);
-                }
-                $args['post__in'] = $matched_ids;
-            } else {
-                $args['s'] = $search;
             }
         }
     }

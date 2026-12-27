@@ -38,17 +38,15 @@ export interface AdminGlobalAttribute {
 	options: AdminAttributeOption[];
 }
 
-export interface AdminOrderStatusOption {
-	slug: string;
-	label: string;
-}
-
 export interface AdminMetaResponse {
 	currency: string;
 	categories: AdminCategory[];
 	attributes: AdminGlobalAttribute[];
-	order_statuses: AdminOrderStatusOption[];
 }
+
+export type AdminProductType = "simple" | "variable";
+export type AdminProductStatus = "publish" | "draft" | "pending" | "private";
+export type AdminStockStatus = "instock" | "outofstock" | "onbackorder";
 
 export interface AdminProductAttribute {
 	name: string;
@@ -64,10 +62,52 @@ export interface AdminProductVariation {
 	price?: string;
 	manage_stock: boolean;
 	stock_quantity: number | null;
-	stock_status: "instock" | "outofstock" | "onbackorder";
+	stock_status: AdminStockStatus;
 	image?: AdminImage | null;
 	image_id?: number | null;
 	attributes: Record<string, string>;
+}
+
+export interface AdminVariationPayload {
+	id?: number;
+	sku?: string;
+	regular_price?: string;
+	sale_price?: string;
+	manage_stock?: boolean;
+	stock_quantity?: number | string | null;
+	stock_status?: AdminStockStatus;
+	image_id?: number | null;
+	attributes: Record<string, string>;
+}
+
+export interface CreateProductPayload {
+	name: string;
+	slug?: string;
+	type?: AdminProductType;
+	sku?: string;
+	status?: AdminProductStatus;
+	featured?: boolean;
+	short_description?: string;
+	description?: string;
+	regular_price?: string;
+	sale_price?: string;
+	manage_stock?: boolean;
+	stock_quantity?: number | string | null;
+	stock_status?: AdminStockStatus;
+	category_ids?: number[];
+	image_id?: number | null;
+	gallery_image_ids?: number[];
+	attributes?: AdminProductAttribute[];
+	variations?: AdminVariationPayload[];
+	sync_variations?: boolean;
+}
+
+export type UpdateProductPayload = Partial<CreateProductPayload>;
+
+export interface UpdateOrderPayload {
+	status?: string;
+	post_tracking_code?: string;
+	note?: string;
 }
 
 export interface AdminProduct {

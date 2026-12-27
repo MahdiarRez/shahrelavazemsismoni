@@ -1,11 +1,21 @@
-import { createError, defineEventHandler, readMultipartFormData } from "h3";
+import { createError, defineEventHandler, getRequestHeader, readMultipartFormData } from "h3";
 import { requireAdminSession, wpAdminFetch } from "~~/server/utils/adminAuth";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"]);
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
+const MAX_MULTIPART_OVERHEAD_BYTES = 256 * 1024;
 
 export default defineEventHandler(async (event) => {
 	const session = await requireAdminSession(event);
+
+	const contentLength = Number(getRequestHeader(event, "content-length"));
+	if (Number.isFinite(contentLength) && contentLength > MAX_SIZE_BYTES + MAX_MULTIPART_OVERHEAD_BYTES) {
+		throw createError({
+			statusCode: 413,
+			message: "حجم تصویر نباید بیشتر از ۸ مگابایت باشد",
+		});
+	}
+
 	const parts = await readMultipartFormData(event);
 	const filePart = parts?.find((p) => p.name === "file");
 

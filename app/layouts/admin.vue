@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { user, logout } = useAdminAuth();
+const { t } = useI18n();
 const localePath = useLocalePath();
 const route = useRoute();
 const colorMode = useColorMode();
@@ -13,19 +14,19 @@ const toggleDark = () => {
 
 const navItems = computed(() => [
 	{
-		label: "داشبورد",
+		label: t("admin.nav.dashboard"),
 		to: localePath("/admin"),
 		icon: "i-iconamoon-home-duotone",
 		exact: true,
 	},
 	{
-		label: "سفارش‌ها",
+		label: t("admin.nav.orders"),
 		to: localePath("/admin/orders"),
 		icon: "i-iconamoon-invoice-duotone",
 		exact: false,
 	},
 	{
-		label: "محصولات",
+		label: t("admin.nav.products"),
 		to: localePath("/admin/products"),
 		icon: "i-iconamoon-box-duotone",
 		exact: false,

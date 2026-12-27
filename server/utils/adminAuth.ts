@@ -4,6 +4,7 @@ import {
 	getCookie,
 	getRequestHeader,
 	getRequestProtocol,
+	getRouterParam,
 	setCookie,
 	type H3Event,
 } from "h3";
@@ -12,6 +13,7 @@ import {
 	ADMIN_SESSION_TTL_SECONDS,
 	deriveSigningKey,
 	hasPermittedAdminRole,
+	isHttpsProtoHeader,
 	isSameOriginRequest,
 	parseWpAdminUpstreamError,
 	resolveClientIp,
@@ -39,7 +41,7 @@ function getSigningKeyFromEvent(event?: H3Event): Buffer {
 
 function isHttpsRequest(event: H3Event): boolean {
 	const forwarded = getRequestHeader(event, "x-forwarded-proto");
-	if (forwarded) return forwarded.toLowerCase().includes("https");
+	if (forwarded) return isHttpsProtoHeader(forwarded);
 	return getRequestProtocol(event) === "https";
 }
 
@@ -53,12 +55,14 @@ export function getAdminClientIp(event: H3Event): string {
 }
 
 export function assertSameOrigin(event: H3Event): void {
+	const config = useRuntimeConfig(event);
 	const ok = isSameOriginRequest({
 		method: event.method,
 		originHeader: getRequestHeader(event, "origin"),
 		refererHeader: getRequestHeader(event, "referer"),
 		hostHeader: getRequestHeader(event, "host"),
 		forwardedHostHeader: getRequestHeader(event, "x-forwarded-host"),
+		siteUrl: String(config.public.siteUrl || ""),
 	});
 	if (!ok) {
 		throw createError({
@@ -88,6 +92,9 @@ export function setAdminSessionCookie(
 export function clearAdminSessionCookie(event: H3Event): void {
 	deleteCookie(event, ADMIN_SESSION_COOKIE, {
 		path: "/",
+		httpOnly: true,
+		sameSite: "lax",
+		secure: isHttpsRequest(event),
 	});
 }
 
@@ -154,6 +161,22 @@ export async function requireAdminSession(event: H3Event): Promise<AdminSessionP
 	return session;
 }
 
+export function parsePositiveIntParam(
+	event: H3Event,
+	name: string,
+	errorMessage: string,
+): number {
+	const raw = getRouterParam(event, name)?.trim();
+	const id = raw && /^\d+$/.test(raw) ? Number(raw) : NaN;
+	if (!Number.isSafeInteger(id) || id <= 0) {
+		throw createError({
+			statusCode: 400,
+			message: errorMessage,
+		});
+	}
+	return id;
+}
+
 export function getWpAdminConfig(event?: H3Event): { wpBase: string; secret: string } {
 	const config = useRuntimeConfig(event);
 	const wpBase = String(config.public.wpBaseUrl || "").replace(/\/$/, "");
@@ -174,8 +197,8 @@ export async function wpAdminFetch<T>(
 	path: string,
 	options: {
 		method?: "GET" | "POST" | "PATCH" | "DELETE";
-		query?: Record<string, any>;
-		body?: any;
+		query?: Record<string, string | number | boolean | undefined>;
+		body?: BodyInit | Record<string, unknown> | null;
 		userId?: number;
 		sessionSig?: string;
 		session?: Pick<AdminSessionPayload, "id" | "sessionSig">;
@@ -202,15 +225,15 @@ export async function wpAdminFetch<T>(
 	}
 
 	try {
-		return await $fetch<T>(`${wpBase}/wp-json/headless-admin/v1${path}`, {
+		return (await $fetch<T>(`${wpBase}/wp-json/headless-admin/v1${path}`, {
 			method: options.method || "GET",
 			query: options.query,
 			body: options.body,
 			headers,
 			timeout: isFormData ? WP_ADMIN_UPLOAD_TIMEOUT_MS : WP_ADMIN_JSON_TIMEOUT_MS,
 			retry: 0,
-		});
-	} catch (err: any) {
+		})) as T;
+	} catch (err: unknown) {
 		const parsedErr = parseWpAdminUpstreamError(err);
 
 		if (
@@ -226,9 +249,10 @@ export async function wpAdminFetch<T>(
 		}
 
 		if (parsedErr.statusCode >= 500) {
+			const errDetail = err instanceof Error ? err.message : err;
 			console.error(
 				`[wpAdminFetch] ${options.method || "GET"} ${path} failed (${parsedErr.statusCode}/${parsedErr.code}):`,
-				err?.message || err,
+				errDetail,
 			);
 		}
 

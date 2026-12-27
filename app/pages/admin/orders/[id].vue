@@ -2,7 +2,7 @@
 import { useClipboard } from "@vueuse/core";
 import { push } from "notivue";
 import { formatJalaliDate, toPersianDigits } from "~~/shared/helpers";
-import type { AdminOrderDetail } from "~~/shared/types/admin";
+import type { AdminOrderDetail, UpdateOrderPayload } from "~~/shared/types/admin";
 import { storePriceToFormattedToman } from "~~/shared/utils/adminCurrency";
 import { ADMIN_ORDER_STATUS_OPTIONS } from "~~/shared/utils/adminOrderStatus";
 
@@ -91,7 +91,7 @@ async function saveTrackingCode() {
 
 	try {
 		const trimmedTracking = trackingInput.value.trim();
-		const body: Record<string, any> = {
+		const body: UpdateOrderPayload = {
 			post_tracking_code: trimmedTracking,
 		};
 		if (
@@ -138,7 +138,7 @@ async function executeStatusUpdate() {
 	isSavingStatus.value = true;
 
 	try {
-		const body: Record<string, any> = {
+		const body: UpdateOrderPayload = {
 			status: statusInput.value,
 		};
 		const trimmedNote = statusNoteInput.value.trim();
@@ -322,6 +322,12 @@ function printPackingSlip() {
 								<span>{{ storePriceToFormattedToman(order.subtotal, currency) }} تومان</span>
 							</div>
 							<div
+								v-if="Number(order.shipping_total) > 0"
+								class="flex justify-between text-xs text-neutral-500">
+								<span>هزینه ارسال:</span>
+								<span>{{ storePriceToFormattedToman(order.shipping_total, currency) }} تومان</span>
+							</div>
+							<div
 								v-if="Number(order.discount_total) > 0"
 								class="flex justify-between text-xs text-red-500">
 								<span>تخفیف:</span>
@@ -445,8 +451,9 @@ function printPackingSlip() {
 										: 'bg-neutral-50 dark:bg-neutral-800/60 border-neutral-200/70 dark:border-neutral-800',
 								]">
 								<p class="leading-5">{{ n.content }}</p>
-								<div class="text-[10px] text-neutral-400 mt-1 flex items-center gap-2">
+								<div class="text-[10px] text-neutral-400 mt-1 flex items-center gap-2 flex-wrap">
 									<span>{{ formatJalaliDate(n.date_created) }}</span>
+									<span v-if="n.added_by">• {{ n.added_by }}</span>
 									<span v-if="n.customer_note">• یادداشت مشتری</span>
 								</div>
 							</div>

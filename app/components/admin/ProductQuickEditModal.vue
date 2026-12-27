@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { push } from "notivue";
-import type { AdminProduct } from "~~/shared/types/admin";
+import type {
+	AdminProduct,
+	AdminProductStatus,
+	AdminStockStatus,
+	UpdateProductPayload,
+} from "~~/shared/types/admin";
 import {
 	formatToman,
 	storePriceToTomanNumber,
@@ -23,29 +28,48 @@ const isSaving = ref(false);
 const isOpen = computed({
 	get: () => Boolean(props.product),
 	set: (val: boolean) => {
-		if (!val) emit("close");
+		if (!val && !isSaving.value) emit("close");
 	},
 });
 
 const form = reactive({
-	status: "publish",
+	status: "publish" as AdminProductStatus,
 	regularPriceToman: "",
 	salePriceToman: "",
-	stockStatus: "instock",
+	stockStatus: "instock" as AdminStockStatus,
 	manageStock: false,
 	stockQuantity: "",
 });
+
+function normalizeProductStatus(status: string | undefined): AdminProductStatus {
+	if (
+		status === "publish" ||
+		status === "draft" ||
+		status === "pending" ||
+		status === "private"
+	) {
+		return status;
+	}
+	return "publish";
+}
+
+function normalizeStockStatus(status: string | undefined): AdminStockStatus {
+	if (status === "instock" || status === "outofstock" || status === "onbackorder") {
+		return status;
+	}
+	return "instock";
+}
 
 watch(
 	() => props.product,
 	(p) => {
 		if (!p) return;
-		form.status = p.status || "publish";
+		form.status = normalizeProductStatus(p.status);
 		const reg = storePriceToTomanNumber(p.regular_price, props.currency);
 		const sale = storePriceToTomanNumber(p.sale_price, props.currency);
 		form.regularPriceToman = reg !== null && reg > 0 ? String(reg) : "";
 		form.salePriceToman = sale !== null && sale > 0 ? String(sale) : "";
-		form.stockStatus = p.stock_status || "instock";
+		form.stockStatus = normalizeStockStatus(p.stock_status);
 		form.manageStock = Boolean(p.manage_stock);
 		form.stockQuantity = p.stock_quantity !== null && p.stock_quantity !== undefined ? String(p.stock_quantity) : "";
 	},
@@ -57,7 +81,7 @@ async function handleSave() {
 	isSaving.value = true;
 
 	try {
-		const payload: Record<string, any> = {
+		const payload: UpdateProductPayload = {
 			status: form.status,
 		};
 
@@ -117,8 +141,9 @@ async function handleSave() {
 				<button
 					type="button"
 					aria-label="بستن"
+					:disabled="isSaving"
 					@click="emit('close')"
-					class="p-1.5 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800">
+					class="p-1.5 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50">
 					<UIcon name="i-iconamoon-close-bold" size="18" />
 				</button>
 			</div>
@@ -131,6 +156,8 @@ async function handleSave() {
 						class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
 						<option value="publish">منتشر شده (نمایش در فروشگاه)</option>
 						<option value="draft">پیش‌نویس (مخفی)</option>
+						<option value="pending">در انتظار بررسی</option>
+						<option value="private">خصوصی</option>
 					</select>
 				</div>
 
@@ -181,6 +208,7 @@ async function handleSave() {
 							class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
 							<option value="instock">موجود</option>
 							<option value="outofstock">ناموجود</option>
+							<option value="onbackorder">پیش‌خرید</option>
 						</select>
 					</div>
 				</template>
@@ -194,8 +222,9 @@ async function handleSave() {
 				<div class="flex items-center justify-end gap-2 pt-2">
 					<button
 						type="button"
+						:disabled="isSaving"
 						@click="emit('close')"
-						class="px-4 py-2 rounded-xl text-xs font-medium bg-neutral-100 dark:bg-neutral-800">
+						class="px-4 py-2 rounded-xl text-xs font-medium bg-neutral-100 dark:bg-neutral-800 disabled:opacity-50">
 						انصراف
 					</button>
 					<button

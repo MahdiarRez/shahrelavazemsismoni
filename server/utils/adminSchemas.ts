@@ -180,3 +180,78 @@ export const addOrderNoteSchema = z.object({
 	note: z.string().trim().min(1, "متن یادداشت الزامی است"),
 	is_customer_note: z.boolean().optional().default(false),
 });
+
+function querySingleString(maxLen = 200) {
+	return z
+		.union([z.string(), z.undefined()])
+		.transform((val) => {
+			if (val === undefined) return undefined;
+			const trimmed = val.trim();
+			return trimmed === "" ? undefined : trimmed;
+		})
+		.refine((val) => val === undefined || val.length <= maxLen, {
+			message: "طول پارامتر جستجو بیش از حد مجاز است",
+		});
+}
+
+function queryPositiveInt(defaultValue: number, max: number) {
+	return z
+		.union([z.string(), z.number(), z.undefined()])
+		.transform((val, ctx) => {
+			if (val === undefined || val === "") return defaultValue;
+			const raw = toEnglishDigits(String(val)).trim();
+			if (!/^\d+$/.test(raw)) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: "پارامتر صفحه‌بندی نامعتبر است",
+				});
+				return z.NEVER;
+			}
+			const parsed = Number(raw);
+			if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > max) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					message: "پارامتر صفحه‌بندی خارج از بازه مجاز است",
+				});
+				return z.NEVER;
+			}
+			return parsed;
+		});
+}
+
+function queryOptionalEnum<const T extends readonly [string, ...string[]]>(values: T) {
+	return z
+		.union([z.string(), z.undefined()])
+		.transform((val) => {
+			if (val === undefined) return undefined;
+			const trimmed = val.trim();
+			return trimmed === "" ? undefined : trimmed;
+		})
+		.pipe(z.enum(values).optional());
+}
+
+export const listProductsQuerySchema = z.object({
+	page: queryPositiveInt(1, 10_000),
+	per_page: queryPositiveInt(20, 50),
+	search: querySingleString(200),
+	category: querySingleString(100),
+	status: queryOptionalEnum(["any", "publish", "draft", "pending", "private"]),
+	stock_status: queryOptionalEnum(["instock", "outofstock", "onbackorder"]),
+	type: queryOptionalEnum(["simple", "variable"]),
+});
+
+export const listOrdersQuerySchema = z.object({
+	page: queryPositiveInt(1, 10_000),
+	per_page: queryPositiveInt(20, 50),
+	status: queryOptionalEnum([
+		"any",
+		"pending",
+		"processing",
+		"on-hold",
+		"completed",
+		"cancelled",
+		"refunded",
+		"failed",
+	]),
+	search: querySingleString(200),
+});

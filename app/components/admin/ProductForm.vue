@@ -4,6 +4,9 @@ import type {
 	AdminImage,
 	AdminMetaResponse,
 	AdminProduct,
+	AdminProductStatus,
+	AdminStockStatus,
+	CreateProductPayload,
 } from "~~/shared/types/admin";
 import {
 	formatToman,
@@ -59,12 +62,31 @@ const form = reactive({
 	variations: [] as EditableVariation[],
 });
 
+function normalizeProductStatus(status: string | undefined): AdminProductStatus {
+	if (
+		status === "publish" ||
+		status === "draft" ||
+		status === "pending" ||
+		status === "private"
+	) {
+		return status;
+	}
+	return "publish";
+}
+
+function normalizeStockStatus(status: string | undefined): AdminStockStatus {
+	if (status === "instock" || status === "outofstock" || status === "onbackorder") {
+		return status;
+	}
+	return "instock";
+}
+
 function populateFromProduct(p: AdminProduct) {
 	form.name = p.name || "";
 	form.sku = p.sku || "";
 	form.type = p.type === "variable" ? "variable" : "simple";
 	pendingVariationDeleteCount.value = 0;
-	form.status = (p.status as any) || "publish";
+	form.status = normalizeProductStatus(p.status);
 	form.featured = Boolean(p.featured);
 	form.shortDescription = p.short_description || "";
 	form.description = p.description || "";
@@ -79,7 +101,7 @@ function populateFromProduct(p: AdminProduct) {
 		p.stock_quantity !== null && p.stock_quantity !== undefined
 			? String(p.stock_quantity)
 			: "0";
-	form.stockStatus = (p.stock_status as any) || "instock";
+	form.stockStatus = normalizeStockStatus(p.stock_status);
 	form.categoryIds = (p.categories || []).map((c) => c.id);
 	form.mainImage = p.image || null;
 	form.galleryImages = p.gallery ? [...p.gallery] : [];
@@ -103,7 +125,7 @@ function populateFromProduct(p: AdminProduct) {
 				v.manage_stock && v.stock_quantity !== null && v.stock_quantity !== undefined
 					? String(v.stock_quantity)
 					: "",
-			stockStatus: (v.stock_status as any) || "instock",
+			stockStatus: normalizeStockStatus(v.stock_status),
 			attributes: { ...v.attributes },
 		};
 	});
@@ -145,7 +167,7 @@ async function handleSubmit(confirmVariationDelete = false) {
 	}
 
 	const trimmedSku = form.sku.trim();
-	const payload: Record<string, any> = {
+	const payload: CreateProductPayload = {
 		name: form.name.trim(),
 		type: form.type,
 		...(trimmedSku || isEdit.value ? { sku: trimmedSku } : {}),
@@ -378,13 +400,15 @@ async function handleDelete() {
 					type="button"
 					:disabled="isDeleting"
 					@click="handleDelete"
-					class="px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold">
-					بله، حذف شود
+					class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold disabled:opacity-50">
+					<UIcon v-if="isDeleting" name="i-svg-spinners-90-ring-with-bg" size="14" />
+					<span>بله، حذف شود</span>
 				</button>
 				<button
 					type="button"
+					:disabled="isDeleting"
 					@click="showDeleteConfirm = false"
-					class="px-3.5 py-1.5 rounded-xl bg-neutral-200 dark:bg-neutral-800 text-xs font-medium">
+					class="px-3.5 py-1.5 rounded-xl bg-neutral-200 dark:bg-neutral-800 text-xs font-medium disabled:opacity-50">
 					انصراف
 				</button>
 			</div>
@@ -507,6 +531,7 @@ async function handleDelete() {
 								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
 								<option value="instock">موجود در انبار</option>
 								<option value="outofstock">ناموجود</option>
+								<option value="onbackorder">پیش‌خرید</option>
 							</select>
 						</div>
 					</div>
@@ -520,8 +545,7 @@ async function handleDelete() {
 					<AdminVariationsEditor
 						v-model:attributes="form.attributes"
 						v-model:variations="form.variations"
-						:global-attributes="meta.attributes"
-						:currency="currency" />
+						:global-attributes="meta.attributes" />
 				</div>
 			</div>
 
@@ -539,6 +563,7 @@ async function handleDelete() {
 							class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
 							<option value="publish">منتشر شده</option>
 							<option value="draft">پیش‌نویس</option>
+							<option value="pending">در انتظار بررسی</option>
 							<option value="private">خصوصی</option>
 						</select>
 					</div>

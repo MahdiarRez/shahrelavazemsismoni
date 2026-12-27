@@ -13,20 +13,36 @@ useSeoMeta({
 	robots: "noindex, nofollow",
 });
 
-const route = useRoute();
-const router = useRouter();
 const localePath = useLocalePath();
 const { adminFetch } = useAdminApi();
 
-const search = ref((route.query.search || "").toString());
-const category = ref((route.query.category || "").toString());
-const status = ref((route.query.status || "any").toString());
-const stockStatus = ref((route.query.stock_status || "").toString());
-const page = ref(Number(route.query.page || 1) || 1);
+const {
+	filters,
+	page,
+	setPage,
+	bindReload,
+} = useAdminQueryFilters({
+	defaults: {
+		search: "",
+		category: "",
+		status: "any",
+		stock_status: "",
+	},
+	debouncedKeys: ["search"],
+});
+
+const search = filters.search;
+const category = filters.category;
+const status = filters.status;
+const stockStatus = filters.stock_status;
 
 const quickEditTarget = ref<AdminProduct | null>(null);
 
-const { data: metaData } = await useAsyncData<AdminMetaResponse>("admin-meta", () =>
+const {
+	data: metaData,
+	error: metaError,
+	refresh: refreshMeta,
+} = await useAsyncData<AdminMetaResponse>("admin-meta", () =>
 	adminFetch<AdminMetaResponse>("/api/admin/meta"),
 );
 
@@ -59,116 +75,11 @@ const {
 	},
 );
 
+bindReload(() => {
+	void refresh();
+});
+
 const currency = computed(() => productsData.value?.currency || metaData.value?.currency || "IRR");
-
-const initialPath = route.path;
-let isComponentUnmounted = false;
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-function cancelPendingSearch() {
-	if (searchDebounceTimer !== null) {
-		clearTimeout(searchDebounceTimer);
-		searchDebounceTimer = null;
-	}
-}
-
-function syncQueryToUrl() {
-	if (isComponentUnmounted || route.path !== initialPath) return;
-	router.replace({
-		query: {
-			...(search.value ? { search: search.value } : {}),
-			...(category.value ? { category: category.value } : {}),
-			...(status.value !== "any" ? { status: status.value } : {}),
-			...(stockStatus.value ? { stock_status: stockStatus.value } : {}),
-		},
-	});
-}
-
-function triggerFilterReload() {
-	if (isComponentUnmounted || route.path !== initialPath) return;
-	syncQueryToUrl();
-	if (page.value !== 1) {
-		page.value = 1;
-	} else {
-		refresh();
-	}
-}
-
-let skipNextSearchWatch = false;
-let skipNextFilterWatch = false;
-
-function scheduleDebouncedSearch() {
-	cancelPendingSearch();
-	searchDebounceTimer = setTimeout(() => {
-		searchDebounceTimer = null;
-		triggerFilterReload();
-	}, 350);
-}
-
-onBeforeUnmount(() => {
-	isComponentUnmounted = true;
-	cancelPendingSearch();
-});
-
-watch(search, () => {
-	if (skipNextSearchWatch) {
-		skipNextSearchWatch = false;
-		return;
-	}
-	scheduleDebouncedSearch();
-});
-
-watch([category, status, stockStatus], () => {
-	if (skipNextFilterWatch) {
-		skipNextFilterWatch = false;
-		return;
-	}
-	triggerFilterReload();
-});
-
-watch(
-	() => route.query,
-	(q) => {
-		if (isComponentUnmounted || route.path !== initialPath) return;
-		const nextSearch = (q.search || "").toString();
-		const nextCategory = (q.category || "").toString();
-		const nextStatus = (q.status || "any").toString();
-		const nextStockStatus = (q.stock_status || "").toString();
-		const nextPage = Number(q.page || 1) || 1;
-
-		let changed = false;
-		let filterChanged = false;
-		if (nextSearch !== search.value) {
-			cancelPendingSearch();
-			skipNextSearchWatch = true;
-			search.value = nextSearch;
-			changed = true;
-		}
-		if (nextCategory !== category.value) {
-			category.value = nextCategory;
-			filterChanged = true;
-		}
-		if (nextStatus !== status.value) {
-			status.value = nextStatus;
-			filterChanged = true;
-		}
-		if (nextStockStatus !== stockStatus.value) {
-			stockStatus.value = nextStockStatus;
-			filterChanged = true;
-		}
-		if (filterChanged) {
-			skipNextFilterWatch = true;
-			changed = true;
-		}
-		if (nextPage !== page.value) {
-			page.value = nextPage;
-			return;
-		}
-		if (changed) {
-			refresh();
-		}
-	},
-);
 
 function onProductQuickUpdated(updated: AdminProduct) {
 	if (!productsData.value) return;
@@ -247,6 +158,19 @@ function formatProductPriceRange(p: AdminProduct): string {
 				<option value="publish">منتشر شده</option>
 				<option value="draft">پیش‌نویس</option>
 			</select>
+		</div>
+
+		<!-- Meta Error Warning -->
+		<div
+			v-if="metaError"
+			class="px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300">
+			<span>لیست دسته‌بندی‌ها بارگذاری نشد.</span>
+			<button
+				type="button"
+				@click="refreshMeta()"
+				class="px-3 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 transition">
+				تلاش مجدد
+			</button>
 		</div>
 
 		<!-- Error Banner -->
@@ -366,7 +290,7 @@ function formatProductPriceRange(p: AdminProduct): string {
 				<button
 					type="button"
 					:disabled="page <= 1"
-					@click="page--"
+					@click="setPage(page - 1)"
 					class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 disabled:opacity-40">
 					قبلی
 				</button>
@@ -376,7 +300,7 @@ function formatProductPriceRange(p: AdminProduct): string {
 				<button
 					type="button"
 					:disabled="page >= productsData.total_pages"
-					@click="page++"
+					@click="setPage(page + 1)"
 					class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 disabled:opacity-40">
 					بعدی
 				</button>

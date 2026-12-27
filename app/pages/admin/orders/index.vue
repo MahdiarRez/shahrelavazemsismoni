@@ -14,14 +14,24 @@ useSeoMeta({
 	robots: "noindex, nofollow",
 });
 
-const route = useRoute();
-const router = useRouter();
 const localePath = useLocalePath();
 const { adminFetch } = useAdminApi();
 
-const statusFilter = ref((route.query.status || "any").toString());
-const search = ref((route.query.search || "").toString());
-const page = ref(Number(route.query.page || 1) || 1);
+const {
+	filters,
+	page,
+	setPage,
+	bindReload,
+} = useAdminQueryFilters({
+	defaults: {
+		status: "any",
+		search: "",
+	},
+	debouncedKeys: ["search"],
+});
+
+const statusFilter = filters.status;
+const search = filters.search;
 
 const {
 	data: ordersData,
@@ -51,95 +61,15 @@ const {
 	},
 );
 
+bindReload(() => {
+	void refresh();
+});
+
 const currency = computed(() => ordersData.value?.currency || "IRR");
-
-const initialPath = route.path;
-let isComponentUnmounted = false;
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-function cancelPendingSearch() {
-	if (searchDebounceTimer !== null) {
-		clearTimeout(searchDebounceTimer);
-		searchDebounceTimer = null;
-	}
-}
-
-function syncQueryToUrl() {
-	if (isComponentUnmounted || route.path !== initialPath) return;
-	router.replace({
-		query: {
-			...(statusFilter.value !== "any" ? { status: statusFilter.value } : {}),
-			...(search.value ? { search: search.value } : {}),
-		},
-	});
-}
-
-function triggerFilterReload() {
-	if (isComponentUnmounted || route.path !== initialPath) return;
-	syncQueryToUrl();
-	if (page.value !== 1) {
-		page.value = 1;
-	} else {
-		refresh();
-	}
-}
-
-let skipNextSearchWatch = false;
-
-function scheduleDebouncedSearch() {
-	cancelPendingSearch();
-	searchDebounceTimer = setTimeout(() => {
-		searchDebounceTimer = null;
-		triggerFilterReload();
-	}, 350);
-}
-
-onBeforeUnmount(() => {
-	isComponentUnmounted = true;
-	cancelPendingSearch();
-});
-
-watch(search, () => {
-	if (skipNextSearchWatch) {
-		skipNextSearchWatch = false;
-		return;
-	}
-	scheduleDebouncedSearch();
-});
-
-watch(
-	() => route.query,
-	(q) => {
-		if (isComponentUnmounted || route.path !== initialPath) return;
-		const nextStatus = (q.status || "any").toString();
-		const nextSearch = (q.search || "").toString();
-		const nextPage = Number(q.page || 1) || 1;
-
-		let changed = false;
-		if (nextStatus !== statusFilter.value) {
-			statusFilter.value = nextStatus;
-			changed = true;
-		}
-		if (nextSearch !== search.value) {
-			cancelPendingSearch();
-			skipNextSearchWatch = true;
-			search.value = nextSearch;
-			changed = true;
-		}
-		if (nextPage !== page.value) {
-			page.value = nextPage;
-			return;
-		}
-		if (changed) {
-			refresh();
-		}
-	},
-);
 
 function selectStatus(key: string) {
 	if (statusFilter.value === key) return;
 	statusFilter.value = key;
-	triggerFilterReload();
 }
 </script>
 
@@ -155,9 +85,10 @@ function selectStatus(key: string) {
 
 			<button
 				type="button"
+				:disabled="pending"
 				@click="refresh()"
-				class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 transition">
-				<UIcon name="i-iconamoon-restart" size="15" />
+				class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 transition disabled:opacity-50">
+				<UIcon name="i-iconamoon-restart" size="15" :class="{ 'animate-spin': pending }" />
 				<span>بروزرسانی</span>
 			</button>
 		</div>
@@ -300,7 +231,7 @@ function selectStatus(key: string) {
 				<button
 					type="button"
 					:disabled="page <= 1"
-					@click="page--"
+					@click="setPage(page - 1)"
 					class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 disabled:opacity-40">
 					قبلی
 				</button>
@@ -310,7 +241,7 @@ function selectStatus(key: string) {
 				<button
 					type="button"
 					:disabled="page >= ordersData.total_pages"
-					@click="page++"
+					@click="setPage(page + 1)"
 					class="px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 disabled:opacity-40">
 					بعدی
 				</button>

@@ -85,12 +85,18 @@ export function resolveClientIp(params: {
 	return remoteIp || "unknown";
 }
 
+export function isHttpsProtoHeader(forwardedProto: string | null | undefined): boolean {
+	if (!forwardedProto) return false;
+	return forwardedProto.split(",")[0]?.trim().toLowerCase() === "https";
+}
+
 export function isSameOriginRequest(params: {
 	method?: string | null;
 	originHeader?: string | null;
 	refererHeader?: string | null;
 	hostHeader?: string | null;
 	forwardedHostHeader?: string | null;
+	siteUrl?: string | null;
 }): boolean {
 	const method = (params.method || "GET").toUpperCase();
 	if (SAFE_HTTP_METHODS.has(method)) {
@@ -98,13 +104,31 @@ export function isSameOriginRequest(params: {
 	}
 
 	const allowedHosts = new Set<string>();
+	let configuredSiteHost = "";
+	if (params.siteUrl) {
+		try {
+			const parsedSite = new URL(params.siteUrl.trim());
+			if (parsedSite.host) {
+				configuredSiteHost = parsedSite.host.toLowerCase();
+				allowedHosts.add(configuredSiteHost);
+			}
+		} catch {
+			// Ignore malformed siteUrl
+		}
+	}
 	if (params.hostHeader) {
 		const h = params.hostHeader.trim().toLowerCase();
 		if (h) allowedHosts.add(h);
 	}
 	if (params.forwardedHostHeader) {
-		const fh = params.forwardedHostHeader.split(",")[0]?.trim().toLowerCase();
-		if (fh) allowedHosts.add(fh);
+		const hops = params.forwardedHostHeader
+			.split(",")
+			.map((h) => h.trim().toLowerCase())
+			.filter(Boolean);
+		const fh = hops[hops.length - 1];
+		if (fh && (!configuredSiteHost || fh === configuredSiteHost)) {
+			allowedHosts.add(fh);
+		}
 	}
 	if (allowedHosts.size === 0) {
 		return false;

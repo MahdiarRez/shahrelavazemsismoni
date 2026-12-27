@@ -39,9 +39,10 @@ const currency = computed(() => data.value?.currency || "IRR");
 			</div>
 			<button
 				type="button"
+				:disabled="pending"
 				@click="refresh()"
-				class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 transition">
-				<UIcon name="i-iconamoon-restart" size="15" />
+				class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 transition disabled:opacity-50">
+				<UIcon name="i-iconamoon-restart" size="15" :class="{ 'animate-spin': pending }" />
 				<span>بروزرسانی</span>
 			</button>
 		</div>

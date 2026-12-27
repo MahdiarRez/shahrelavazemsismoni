@@ -34,7 +34,6 @@ const props = defineProps<{
 	attributes: EditableAttribute[];
 	variations: EditableVariation[];
 	globalAttributes: AdminGlobalAttribute[];
-	currency: string;
 }>();
 
 const emit = defineEmits<{
@@ -142,6 +141,16 @@ function generateVariations() {
 		return;
 	}
 
+	const seenKeys = new Set<string>();
+	for (const attr of validAttrs) {
+		const normalizedKey = normalizeVariationAttributeKey(attr.key);
+		if (seenKeys.has(normalizedKey)) {
+			push.error("نام ویژگی‌ها نباید تکراری باشد");
+			return;
+		}
+		seenKeys.add(normalizedKey);
+	}
+
 	let combos: Array<Record<string, string>> = [{}];
 	for (const attr of validAttrs) {
 		const expanded: Array<Record<string, string>> = [];
@@ -199,8 +208,14 @@ function onVariationStockStatusChange(index: number, nextStatus: VariationStockS
 	updateVariation(index, buildVariationStockStatusPatch(current, nextStatus));
 }
 
-function onVariationStockQuantityInput(index: number, rawValue: string) {
-	updateVariation(index, buildVariationStockQuantityPatch(rawValue));
+function onVariationStockQuantityInput(index: number, event: Event) {
+	const input = event.target as HTMLInputElement;
+	const patch = buildVariationStockQuantityPatch(input.value);
+	const sanitized = patch.stockQuantity ?? "";
+	if (input.value !== sanitized) {
+		input.value = sanitized;
+	}
+	updateVariation(index, patch);
 }
 
 function removeVariation(index: number) {
@@ -280,13 +295,21 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 					:key="idx"
 					class="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
 					<div class="sm:col-span-4">
-						<label class="block text-[11px] text-neutral-500 mb-1">نام ویژگی</label>
+						<div class="flex items-center justify-between gap-1.5 mb-1">
+							<label class="block text-[11px] text-neutral-500">نام ویژگی</label>
+							<span
+								v-if="attr.slug.startsWith('pa_')"
+								class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400">
+								ویژگی سراسری
+							</span>
+						</div>
 						<input
 							:value="attr.name"
+							:disabled="attr.slug.startsWith('pa_')"
 							@input="onAttrNameInput(idx, ($event.target as HTMLInputElement).value)"
 							type="text"
 							placeholder="مثلاً: سایز یا رنگ"
-							class="w-full h-9 px-3 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none" />
+							class="w-full h-9 px-3 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none disabled:opacity-60 disabled:cursor-not-allowed" />
 					</div>
 					<div class="sm:col-span-7">
 						<label class="block text-[11px] text-neutral-500 mb-1">مقادیر (با ، جدا کنید)</label>
@@ -408,13 +431,14 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none">
 								<option value="instock">موجود</option>
 								<option value="outofstock">ناموجود</option>
+								<option value="onbackorder">پیش‌خرید</option>
 							</select>
 						</div>
 						<div>
 							<label class="block text-[11px] text-neutral-500 mb-1">تعداد انبار</label>
 							<input
 								:value="v.stockQuantity"
-								@input="onVariationStockQuantityInput(idx, ($event.target as HTMLInputElement).value)"
+								@input="onVariationStockQuantityInput(idx, $event)"
 								type="text"
 								inputmode="numeric"
 								dir="ltr"

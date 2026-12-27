@@ -1,17 +1,10 @@
-import { createError, defineEventHandler, getQuery, getRouterParam } from "h3";
-import { requireAdminSession, wpAdminFetch } from "~~/server/utils/adminAuth";
+import { defineEventHandler, getQuery } from "h3";
+import { parsePositiveIntParam, requireAdminSession, wpAdminFetch } from "~~/server/utils/adminAuth";
 import { invalidateCatalogCache } from "~~/server/utils/cacheInvalidation";
 
 export default defineEventHandler(async (event) => {
 	const session = await requireAdminSession(event);
-	const id = Number(getRouterParam(event, "id"));
-
-	if (!Number.isInteger(id) || id <= 0) {
-		throw createError({
-			statusCode: 400,
-			message: "شناسه محصول نامعتبر است",
-		});
-	}
+	const id = parsePositiveIntParam(event, "id", "شناسه محصول نامعتبر است");
 
 	const { force } = getQuery(event);
 	const forceValue = Array.isArray(force) ? force[0] : force;

@@ -10,6 +10,7 @@ import {
 } from "../shared/utils/adminCurrency.ts";
 import {
 	deriveSigningKey,
+	isHttpsProtoHeader,
 	isSameOriginRequest,
 	parseWpAdminUpstreamError,
 	resolveClientIp,
@@ -23,9 +24,16 @@ import type { AdminSessionPayload, AdminUser } from "../shared/types/admin.ts";
 import {
 	adminLoginSchema,
 	createProductSchema,
+	listOrdersQuerySchema,
+	listProductsQuerySchema,
 	updateOrderSchema,
 	updateProductSchema,
 } from "../server/utils/adminSchemas.ts";
+import {
+	buildAdminListQuery,
+	parseQueryPage,
+	parseQueryString,
+} from "../shared/utils/adminQuery.ts";
 import { isCatalogCacheKey } from "../server/utils/cacheInvalidation.ts";
 import {
 	ADMIN_ORDER_STATUS_OPTIONS,
@@ -321,6 +329,33 @@ describe("adminAuth HMAC token signing and verification", () => {
 			}),
 			false,
 		);
+
+		// Validates x-forwarded-host against configured siteUrl and parses x-forwarded-proto strictly
+		assert.equal(
+			isSameOriginRequest({
+				method: "POST",
+				originHeader: "https://evil.example",
+				hostHeader: "127.0.0.1:3000",
+				forwardedHostHeader: "evil.example",
+				siteUrl: "https://shahrsismoony.ir",
+			}),
+			false,
+		);
+		assert.equal(
+			isSameOriginRequest({
+				method: "POST",
+				originHeader: "https://shahrsismoony.ir",
+				hostHeader: "127.0.0.1:3000",
+				forwardedHostHeader: "evil.example, shahrsismoony.ir",
+				siteUrl: "https://shahrsismoony.ir",
+			}),
+			true,
+		);
+		assert.equal(isHttpsProtoHeader("https"), true);
+		assert.equal(isHttpsProtoHeader("HTTPS, http"), true);
+		assert.equal(isHttpsProtoHeader("http, https"), false);
+		assert.equal(isHttpsProtoHeader("not-https"), false);
+		assert.equal(isHttpsProtoHeader(undefined), false);
 	});
 });
 
@@ -436,6 +471,46 @@ describe("adminSchemas validation and normalization", () => {
 		});
 		assert.equal(badStatus.success, false);
 	});
+
+	it("validates listProductsQuerySchema and listOrdersQuerySchema strictly", () => {
+		const defaultProducts = listProductsQuerySchema.safeParse({});
+		assert.equal(defaultProducts.success, true);
+		if (defaultProducts.success) {
+			assert.equal(defaultProducts.data.page, 1);
+			assert.equal(defaultProducts.data.per_page, 20);
+		}
+
+		const validProducts = listProductsQuerySchema.safeParse({
+			page: "۲",
+			per_page: "30",
+			status: "draft",
+			stock_status: "outofstock",
+			type: "variable",
+			search: " کالسکه ",
+		});
+		assert.equal(validProducts.success, true);
+		if (validProducts.success) {
+			assert.equal(validProducts.data.page, 2);
+			assert.equal(validProducts.data.per_page, 30);
+			assert.equal(validProducts.data.search, "کالسکه");
+		}
+
+		// Rejects trashed/auto-draft status, array params, and out-of-range pagination
+		assert.equal(listProductsQuerySchema.safeParse({ status: "trash" }).success, false);
+		assert.equal(listProductsQuerySchema.safeParse({ status: "auto-draft" }).success, false);
+		assert.equal(listProductsQuerySchema.safeParse({ page: ["1", "2"] }).success, false);
+		assert.equal(listProductsQuerySchema.safeParse({ per_page: "100" }).success, false);
+		assert.equal(listProductsQuerySchema.safeParse({ stock_status: "invalid" }).success, false);
+
+		const validOrders = listOrdersQuerySchema.safeParse({
+			page: "3",
+			status: "processing",
+			search: "TPX-12345678",
+		});
+		assert.equal(validOrders.success, true);
+		assert.equal(listOrdersQuerySchema.safeParse({ status: "trash" }).success, false);
+		assert.equal(listOrdersQuerySchema.safeParse({ page: ["1", "2"] }).success, false);
+	});
 });
 
 describe("cacheInvalidation key matching", () => {
@@ -499,16 +574,25 @@ describe("adminVariations attribute and stock state helpers", () => {
 		assert.deepEqual(buildAttributeNamePatch("pa_color", "رنگ جدید"), { name: "رنگ جدید" });
 	});
 
-	it("syncs manageStock and stockStatus on stock quantity input and rejects negatives", () => {
+	it("syncs manageStock and stockStatus on stock quantity input and sanitizes non-numeric/negative input", () => {
 		assert.deepEqual(buildVariationStockQuantityPatch("۵"), {
 			manageStock: true,
-			stockQuantity: "۵",
+			stockQuantity: "5",
+			stockStatus: "instock",
+		});
+		assert.deepEqual(buildVariationStockQuantityPatch("12abc"), {
+			manageStock: true,
+			stockQuantity: "12",
 			stockStatus: "instock",
 		});
 		assert.deepEqual(buildVariationStockQuantityPatch("0"), {
 			manageStock: true,
 			stockQuantity: "0",
 			stockStatus: "outofstock",
+		});
+		assert.deepEqual(buildVariationStockQuantityPatch("abc"), {
+			manageStock: false,
+			stockQuantity: "",
 		});
 		assert.deepEqual(buildVariationStockQuantityPatch(""), {
 			manageStock: false,
@@ -641,5 +725,47 @@ describe("storefront i18n product keys and Jalali formatting", () => {
 		}).format(new Date("2026-12-26T22:00:00Z"));
 		assert.equal(formatJalaliDate("2026-12-26T22:00:00Z"), tehranExpected);
 		assert.equal(formatJalaliDate("2026-12-27T01:30:00+03:30"), tehranExpected);
+	});
+});
+
+describe("adminQuery list URL synchronization helpers", () => {
+	it("parses page and string query parameters safely", () => {
+		assert.equal(parseQueryPage("3"), 3);
+		assert.equal(parseQueryPage(["2", "5"]), 2);
+		assert.equal(parseQueryPage("0"), 1);
+		assert.equal(parseQueryPage("-4"), 1);
+		assert.equal(parseQueryPage("abc"), 1);
+		assert.equal(parseQueryPage(undefined), 1);
+
+		assert.equal(parseQueryString("processing", "any"), "processing");
+		assert.equal(parseQueryString(["draft", "publish"], "any"), "draft");
+		assert.equal(parseQueryString("", "any"), "any");
+		assert.equal(parseQueryString(undefined, "any"), "any");
+	});
+
+	it("builds clean URL query objects omitting defaults and including page > 1", () => {
+		const defaults = { search: "", category: "", status: "any", stock_status: "" };
+		assert.deepEqual(
+			buildAdminListQuery({ search: "", category: "", status: "any", stock_status: "" }, defaults, 1),
+			{},
+		);
+		assert.deepEqual(
+			buildAdminListQuery(
+				{ search: "کالسکه", category: "stroller", status: "draft", stock_status: "instock" },
+				defaults,
+				2,
+			),
+			{
+				search: "کالسکه",
+				category: "stroller",
+				status: "draft",
+				stock_status: "instock",
+				page: "2",
+			},
+		);
+		assert.deepEqual(
+			buildAdminListQuery({ search: "", category: "", status: "any", stock_status: "" }, defaults, 3),
+			{ page: "3" },
+		);
 	});
 });

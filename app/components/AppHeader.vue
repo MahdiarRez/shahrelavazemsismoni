@@ -283,20 +283,21 @@ const totalQuantity = computed(() =>
 							<div
 								class="relative pb-[133%] dark:shadow-[0_8px_24px_rgba(0,0,0,.5)] rounded-[32px] overflow-hidden">
 								<NuxtImg
+									v-if="product.galleryImages?.nodes?.[0]?.sourceUrl"
 									:alt="product.name"
 									loading="lazy"
 									:title="product.name"
-									:src="
-										product.galleryImages?.nodes?.[0]
-											?.sourceUrl
-									"
+									:src="product.galleryImages.nodes[0].sourceUrl"
 									class="absolute h-full w-full dark:bg-neutral-800 bg-neutral-200 object-cover" />
 								<NuxtImg
 									:alt="product.name"
 									loading="lazy"
 									:title="product.name"
 									:src="product?.image?.sourceUrl"
-									class="absolute h-full w-full dark:bg-neutral-800 bg-neutral-200 object-cover transition-opacity duration-300 group-hover:opacity-0" />
+									:class="[
+										'absolute h-full w-full dark:bg-neutral-800 bg-neutral-200 object-cover transition-opacity duration-300',
+										{ 'group-hover:opacity-0': Boolean(product.galleryImages?.nodes?.[0]?.sourceUrl) },
+									]" />
 							</div>
 							<div
 								class="grid gap-0.5 pt-3 pb-4 px-1.5 text-sm font-medium text-right">
