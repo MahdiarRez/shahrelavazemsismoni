@@ -61,7 +61,19 @@ const {
 
 const currency = computed(() => productsData.value?.currency || metaData.value?.currency || "IRR");
 
+const initialPath = route.path;
+let isComponentUnmounted = false;
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelPendingSearch() {
+	if (searchDebounceTimer !== null) {
+		clearTimeout(searchDebounceTimer);
+		searchDebounceTimer = null;
+	}
+}
+
 function syncQueryToUrl() {
+	if (isComponentUnmounted || route.path !== initialPath) return;
 	router.replace({
 		query: {
 			...(search.value ? { search: search.value } : {}),
@@ -73,6 +85,7 @@ function syncQueryToUrl() {
 }
 
 function triggerFilterReload() {
+	if (isComponentUnmounted || route.path !== initialPath) return;
 	syncQueryToUrl();
 	if (page.value !== 1) {
 		page.value = 1;
@@ -84,16 +97,25 @@ function triggerFilterReload() {
 let skipNextSearchWatch = false;
 let skipNextFilterWatch = false;
 
-const debouncedSearch = useDebounceFn(() => {
-	triggerFilterReload();
-}, 350);
+function scheduleDebouncedSearch() {
+	cancelPendingSearch();
+	searchDebounceTimer = setTimeout(() => {
+		searchDebounceTimer = null;
+		triggerFilterReload();
+	}, 350);
+}
+
+onBeforeUnmount(() => {
+	isComponentUnmounted = true;
+	cancelPendingSearch();
+});
 
 watch(search, () => {
 	if (skipNextSearchWatch) {
 		skipNextSearchWatch = false;
 		return;
 	}
-	debouncedSearch();
+	scheduleDebouncedSearch();
 });
 
 watch([category, status, stockStatus], () => {
@@ -107,6 +129,7 @@ watch([category, status, stockStatus], () => {
 watch(
 	() => route.query,
 	(q) => {
+		if (isComponentUnmounted || route.path !== initialPath) return;
 		const nextSearch = (q.search || "").toString();
 		const nextCategory = (q.category || "").toString();
 		const nextStatus = (q.status || "any").toString();
@@ -116,6 +139,7 @@ watch(
 		let changed = false;
 		let filterChanged = false;
 		if (nextSearch !== search.value) {
+			cancelPendingSearch();
 			skipNextSearchWatch = true;
 			search.value = nextSearch;
 			changed = true;

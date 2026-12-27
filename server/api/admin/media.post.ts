@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
 		{
 			method: "POST",
 			body: formData,
-			userId: session.id,
+			session,
 		},
 	);
 });

@@ -26,6 +26,6 @@ export default defineEventHandler(async (event) => {
 	return await wpAdminFetch(event, `/orders/${id}/notes`, {
 		method: "POST",
 		body: parsed.data,
-		userId: session.id,
+		session,
 	});
 });

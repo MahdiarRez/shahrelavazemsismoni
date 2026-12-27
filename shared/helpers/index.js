@@ -39,6 +39,7 @@ export function formatJalaliDate(input) {
 		year: "numeric",
 		month: "long",
 		day: "numeric",
+		timeZone: "Asia/Tehran",
 	}).format(date);
 }
 

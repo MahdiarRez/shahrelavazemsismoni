@@ -4,6 +4,6 @@ import { requireAdminSession, wpAdminFetch } from "~~/server/utils/adminAuth";
 export default defineEventHandler(async (event) => {
 	const session = await requireAdminSession(event);
 	return await wpAdminFetch(event, "/meta", {
-		userId: session.id,
+		session,
 	});
 });

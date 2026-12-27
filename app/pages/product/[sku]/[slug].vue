@@ -21,15 +21,21 @@ const setThumbsSwiper = (swiper) => {
 
 const routeSku = computed(() => {
 	const sku = route.params.sku;
-	if (sku && sku !== "null" && sku !== "undefined") return sku;
-	return route.params.slug;
+	if (sku && sku !== "null" && sku !== "undefined") return String(sku);
+	return route.params.slug ? String(route.params.slug) : "";
+});
+
+const routeSlug = computed(() => {
+	const slug = route.params.slug;
+	if (slug && slug !== "null" && slug !== "undefined") return String(slug);
+	return "";
 });
 
 const { data: productData, pending } = await useFetch("/api/product", {
-	query: { sku: routeSku },
-	transform: (data) => data.product,
+	query: { sku: routeSku, slug: routeSlug },
+	transform: (data) => data?.product ?? null,
 	lazy: true,
-	watch: [routeSku],
+	watch: [routeSku, routeSlug],
 });
 
 const product = computed(() => productData.value || {});
@@ -131,7 +137,27 @@ const onAddToCart = () => {
 	<ProductSeo
 		v-if="product?.name"
 		:info="product" />
-	<ProductSkeleton v-if="!product.name" />
+	<ProductSkeleton v-if="pending && !product.name" />
+	<div
+		v-else-if="!product.name"
+		class="min-h-[60vh] flex flex-col items-center justify-center text-center p-6 space-y-4"
+		dir="rtl">
+		<UIcon
+			name="i-iconamoon-attention-circle-duotone"
+			size="48"
+			class="text-neutral-400" />
+		<h1 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">
+			محصول مورد نظر یافت نشد
+		</h1>
+		<p class="text-sm text-neutral-500 dark:text-neutral-400">
+			ممکن است این کالا حذف شده یا نشانی آن تغییر کرده باشد.
+		</p>
+		<NuxtLink
+			:to="localePath('/shop')"
+			class="px-5 py-2.5 rounded-full bg-secondary-600 text-white text-sm font-semibold hover:bg-secondary-500 transition">
+			بازگشت به فروشگاه
+		</NuxtLink>
+	</div>
 	<div
 		v-else
 		class="justify-center flex flex-col lg:flex-row-reverse lg:mx-5">
@@ -331,13 +357,15 @@ const onAddToCart = () => {
 		</div>
 	</div>
 	<div
+		v-if="product.name || pending"
 		class="text-lg lg:text-xl lg:text-center text-right font-semibold mt-4 pt-4 px-3 border-t border-[#efefef] dark:border-[#262626] lg:border-none">
 		{{ $t("product.shop_similar") }}
 	</div>
 	<div
+		v-if="product.name || pending"
 		class="grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-7 gap-4 px-3 lg:px-5 xl:px-8 mt-4 lg:mt-5">
 		<ProductCard :products="product.related?.nodes" />
-		<ProductsSkeleton v-if="!product.name" />
+		<ProductsSkeleton v-if="pending && !product.name" />
 	</div>
 </template>
 

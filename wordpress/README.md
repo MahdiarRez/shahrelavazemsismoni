@@ -55,8 +55,14 @@ Add the following constants to your WordPress `wp-config.php`:
 define('NUXT_SITE_URL', 'https://your-nuxt-domain.com');
 
 // Shared secret for headless checkout (must match NUXT_HEADLESS_CHECKOUT_SECRET in Nuxt)
-define('HEADLESS_CHECKOUT_SECRET', 'YOUR_NEW_SECURE_SECRET_HERE');
+define('HEADLESS_CHECKOUT_SECRET', 'YOUR_CHECKOUT_SECRET_AT_LEAST_32_CHARS');
+
+// Dedicated shared secret for the Headless Admin REST API (required, min 32 chars;
+// must match NUXT_HEADLESS_ADMIN_SECRET in Nuxt and be distinct from HEADLESS_CHECKOUT_SECRET)
+define('HEADLESS_ADMIN_SECRET', 'YOUR_DEDICATED_ADMIN_SECRET_AT_LEAST_32_CHARS');
 ```
+
+> **Note (Nuxt env):** Also configure a separate `NUXT_ADMIN_SESSION_SECRET` (min 32 chars, distinct from both WordPress shared secrets) to sign admin session cookies. Generate each secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 For local development:
 ```php

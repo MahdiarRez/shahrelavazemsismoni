@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 	const res = await wpAdminFetch(event, "/products", {
 		method: "POST",
 		body: parsed.data,
-		userId: session.id,
+		session,
 	});
 
 	await invalidateCatalogCache();

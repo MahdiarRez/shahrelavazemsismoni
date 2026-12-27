@@ -13,6 +13,6 @@ export default defineEventHandler(async (event) => {
 	}
 
 	return await wpAdminFetch(event, `/products/${id}`, {
-		userId: session.id,
+		session,
 	});
 });

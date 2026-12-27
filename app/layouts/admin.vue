@@ -42,8 +42,11 @@ const isNavActive = (item: { to: string; exact: boolean }) => {
 const handleLogout = async () => {
 	if (isLoggingOut.value) return;
 	isLoggingOut.value = true;
-	await logout();
-	isLoggingOut.value = false;
+	try {
+		await logout();
+	} finally {
+		isLoggingOut.value = false;
+	}
 };
 </script>
 

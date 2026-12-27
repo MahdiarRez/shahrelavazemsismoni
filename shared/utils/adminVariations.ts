@@ -55,21 +55,68 @@ export function renameVariationAttributeKey<
 	return changed ? next : variations;
 }
 
+export function normalizeVariationAttributeKey(key: string): string {
+	const trimmed = (key || "").trim();
+	if (!trimmed) return "";
+	try {
+		return decodeURIComponent(trimmed).toLowerCase();
+	} catch {
+		return trimmed.toLowerCase();
+	}
+}
+
+export function buildVariationComboSignature(attrs: Record<string, string>): string {
+	return Object.entries(attrs)
+		.map(([k, v]) => [normalizeVariationAttributeKey(k), (v || "").trim()] as const)
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([k, v]) => `${k}:${v}`)
+		.join("|");
+}
+
+export function removeVariationAttributeKey<
+	T extends { attributes: Record<string, string> },
+>(variations: T[], keyToRemove: string): T[] {
+	const normalizedTarget = normalizeVariationAttributeKey(keyToRemove);
+	if (!normalizedTarget) return variations;
+
+	let changed = false;
+	const next = variations.map((variation) => {
+		const nextAttributes: Record<string, string> = {};
+		let itemChanged = false;
+		for (const [k, v] of Object.entries(variation.attributes)) {
+			if (normalizeVariationAttributeKey(k) === normalizedTarget) {
+				itemChanged = true;
+			} else {
+				nextAttributes[k] = v;
+			}
+		}
+		if (!itemChanged) return variation;
+		changed = true;
+		return {
+			...variation,
+			attributes: nextAttributes,
+		};
+	});
+
+	return changed ? next : variations;
+}
+
 export function buildVariationStockQuantityPatch(
 	rawValue: string,
 ): Partial<VariationStockState> {
-	if (rawValue.trim() === "") {
+	const normalized = toEnglishDigits(rawValue).trim();
+	if (normalized === "" || normalized.includes("-")) {
 		return {
 			manageStock: false,
 			stockQuantity: "",
 		};
 	}
 
-	const cleanDigits = toEnglishDigits(rawValue).replace(/\D/g, "");
+	const cleanDigits = normalized.replace(/\D/g, "");
 	if (cleanDigits === "") {
 		return {
 			manageStock: false,
-			stockQuantity: rawValue,
+			stockQuantity: "",
 		};
 	}
 

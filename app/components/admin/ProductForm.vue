@@ -34,13 +34,14 @@ const isRial = computed(() => (currency.value || "IRR").toUpperCase() === "IRR")
 
 const isSaving = ref(false);
 const isDeleting = ref(false);
+const isUploadingMedia = ref(false);
 const showDeleteConfirm = ref(false);
+const pendingVariationDeleteCount = ref(0);
 const categorySearch = ref("");
 
 const form = reactive({
 	name: "",
 	sku: "",
-	slug: "",
 	type: "simple" as "simple" | "variable",
 	status: "publish" as "publish" | "draft" | "pending" | "private",
 	featured: false,
@@ -61,8 +62,8 @@ const form = reactive({
 function populateFromProduct(p: AdminProduct) {
 	form.name = p.name || "";
 	form.sku = p.sku || "";
-	form.slug = p.slug || "";
 	form.type = p.type === "variable" ? "variable" : "simple";
+	pendingVariationDeleteCount.value = 0;
 	form.status = (p.status as any) || "publish";
 	form.featured = Boolean(p.featured);
 	form.shortDescription = p.short_description || "";
@@ -132,8 +133,12 @@ function toggleCategory(id: number) {
 	}
 }
 
-async function handleSubmit() {
+async function handleSubmit(confirmVariationDelete = false) {
 	if (isSaving.value) return;
+	if (isUploadingMedia.value) {
+		push.warning("لطفاً تا پایان آپلود تصاویر صبر کنید");
+		return;
+	}
 	if (!form.name.trim()) {
 		push.error("نام محصول الزامی است");
 		return;
@@ -144,7 +149,6 @@ async function handleSubmit() {
 		name: form.name.trim(),
 		type: form.type,
 		...(trimmedSku || isEdit.value ? { sku: trimmedSku } : {}),
-		slug: form.slug.trim() || undefined,
 		status: form.status,
 		featured: form.featured,
 		short_description: form.shortDescription,
@@ -155,8 +159,30 @@ async function handleSubmit() {
 	};
 
 	if (form.type === "simple") {
-		payload.regular_price = tomanInputToStorePrice(form.regularPriceToman, currency.value);
-		payload.sale_price = tomanInputToStorePrice(form.salePriceToman, currency.value);
+		const rawReg = form.regularPriceToman.trim();
+		const rawSale = form.salePriceToman.trim();
+		const regStore = tomanInputToStorePrice(rawReg, currency.value);
+		const saleStore = tomanInputToStorePrice(rawSale, currency.value);
+
+		if (rawReg !== "" && regStore === "") {
+			push.error("فرمت قیمت عادی نامعتبر است");
+			return;
+		}
+		if (rawSale !== "" && saleStore === "") {
+			push.error("فرمت قیمت فروش ویژه نامعتبر است");
+			return;
+		}
+		if (saleStore !== "" && Number(saleStore) > 0) {
+			if (!regStore || Number(regStore) <= 0 || Number(saleStore) >= Number(regStore)) {
+				push.error(
+					"برای ثبت قیمت فروش ویژه، قیمت عادی معتبر وارد کنید و قیمت ویژه باید کمتر از قیمت عادی باشد",
+				);
+				return;
+			}
+		}
+
+		payload.regular_price = regStore;
+		payload.sale_price = saleStore;
 		payload.manage_stock = form.manageStock;
 		if (form.manageStock) {
 			payload.stock_quantity = form.stockQuantity === "" ? 0 : form.stockQuantity;
@@ -164,7 +190,7 @@ async function handleSubmit() {
 			payload.stock_status = form.stockStatus;
 		}
 	} else {
-		payload.attributes = form.attributes
+		const normalizedAttributes = form.attributes
 			.map((a) => ({
 				name: a.name.trim(),
 				slug: a.slug.trim(),
@@ -175,19 +201,67 @@ async function handleSubmit() {
 			}))
 			.filter((a) => a.name.length > 0 && a.options.length > 0);
 
-		payload.variations = form.variations.map((v) => ({
-			id: v.id,
-			sku: v.sku.trim(),
-			regular_price: tomanInputToStorePrice(v.regularPriceToman, currency.value),
-			sale_price: tomanInputToStorePrice(v.salePriceToman, currency.value),
-			manage_stock: v.manageStock,
-			stock_quantity: v.manageStock ? (v.stockQuantity === "" ? 0 : v.stockQuantity) : null,
-			stock_status: v.stockStatus,
-			attributes: v.attributes,
-		}));
+		if (normalizedAttributes.length === 0) {
+			push.error("برای محصول متغیر، حداقل یک ویژگی با مقادیر معتبر وارد کنید");
+			return;
+		}
+		if (form.variations.length === 0) {
+			push.error("لطفاً ابتدا دکمه «تولید / بروزرسانی لیست تنوع‌ها» را بزنید تا حداقل یک تنوع ساخته شود");
+			return;
+		}
+
+		const normalizedVariations = [];
+		for (const v of form.variations) {
+			const label = Object.values(v.attributes).join(" / ") || "تنوع";
+			const rawVReg = v.regularPriceToman.trim();
+			const rawVSale = v.salePriceToman.trim();
+			const vRegStore = tomanInputToStorePrice(rawVReg, currency.value);
+			const vSaleStore = tomanInputToStorePrice(rawVSale, currency.value);
+
+			if (!rawVReg || vRegStore === "" || Number(vRegStore) <= 0) {
+				push.error(`لطفاً قیمت عادی معتبر برای تنوع «${label}» وارد کنید`);
+				return;
+			}
+			if (rawVSale !== "" && vSaleStore === "") {
+				push.error(`فرمت قیمت فروش ویژه برای تنوع «${label}» نامعتبر است`);
+				return;
+			}
+			if (vSaleStore !== "" && Number(vSaleStore) > 0 && Number(vSaleStore) >= Number(vRegStore)) {
+				push.error(`قیمت فروش ویژه تنوع «${label}» باید کمتر از قیمت عادی آن باشد`);
+				return;
+			}
+
+			normalizedVariations.push({
+				id: v.id,
+				sku: v.sku.trim(),
+				regular_price: vRegStore,
+				sale_price: vSaleStore,
+				manage_stock: v.manageStock,
+				stock_quantity: v.manageStock ? (v.stockQuantity === "" ? 0 : v.stockQuantity) : null,
+				stock_status: v.stockStatus,
+				attributes: v.attributes,
+			});
+		}
+
+		if (isEdit.value && props.initialProduct?.variations?.length) {
+			const keptIds = new Set(
+				normalizedVariations.map((v) => v.id).filter((id): id is number => Boolean(id)),
+			);
+			const removedCount = props.initialProduct.variations.filter(
+				(orig) => orig.id && !keptIds.has(orig.id),
+			).length;
+			if (removedCount > 0 && !confirmVariationDelete) {
+				pendingVariationDeleteCount.value = removedCount;
+				return;
+			}
+		}
+
+		payload.attributes = normalizedAttributes;
+		payload.variations = normalizedVariations;
 		payload.sync_variations = true;
 	}
 
+	pendingVariationDeleteCount.value = 0;
 	isSaving.value = true;
 	try {
 		const res = isEdit.value
@@ -228,7 +302,7 @@ async function handleDelete() {
 </script>
 
 <template>
-	<form class="space-y-6" @submit.prevent="handleSubmit">
+	<form class="space-y-6" @submit.prevent="handleSubmit(false)">
 		<!-- Sticky Action Header -->
 		<div
 			class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-4 shadow-sm">
@@ -258,11 +332,36 @@ async function handleDelete() {
 				</button>
 				<button
 					type="submit"
-					:disabled="isSaving"
+					:disabled="isSaving || isUploadingMedia"
 					class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-black hover:brightness-110 transition disabled:opacity-50">
-					<UIcon v-if="isSaving" name="i-svg-spinners-90-ring-with-bg" size="18" />
+					<UIcon v-if="isSaving || isUploadingMedia" name="i-svg-spinners-90-ring-with-bg" size="18" />
 					<UIcon v-else name="i-iconamoon-check-bold" size="18" />
-					<span>{{ isEdit ? "ذخیره تغییرات" : "انتشار محصول" }}</span>
+					<span>{{ isUploadingMedia ? "در حال آپلود تصویر..." : isEdit ? "ذخیره تغییرات" : "انتشار محصول" }}</span>
+				</button>
+			</div>
+		</div>
+
+		<!-- Variation Deletion Confirmation Banner -->
+		<div
+			v-if="pendingVariationDeleteCount > 0"
+			class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex flex-wrap items-center justify-between gap-3">
+			<span class="text-xs font-medium text-amber-800 dark:text-amber-200">
+				با ذخیره این فرم، {{ pendingVariationDeleteCount }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. آیا مطمئن هستید؟
+			</span>
+			<div class="flex items-center gap-2">
+				<button
+					type="button"
+					:disabled="isSaving"
+					@click="handleSubmit(true)"
+					class="px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold disabled:opacity-50">
+					بله، ذخیره و حذف تنوع‌ها
+				</button>
+				<button
+					type="button"
+					:disabled="isSaving"
+					@click="pendingVariationDeleteCount = 0"
+					class="px-3.5 py-1.5 rounded-xl bg-neutral-200 dark:bg-neutral-800 text-xs font-medium disabled:opacity-50">
+					انصراف
 				</button>
 			</div>
 		</div>
@@ -456,7 +555,8 @@ async function handleDelete() {
 					<h2 class="text-base font-bold mb-4">تصاویر محصول</h2>
 					<AdminMediaUploader
 						v-model:main-image="form.mainImage"
-						v-model:gallery-images="form.galleryImages" />
+						v-model:gallery-images="form.galleryImages"
+						v-model:uploading="isUploadingMedia" />
 				</div>
 
 				<!-- Categories -->

@@ -5,18 +5,48 @@ import type { AdminImage } from "~~/shared/types/admin";
 const props = defineProps<{
 	mainImage: AdminImage | null;
 	galleryImages: AdminImage[];
+	uploading?: boolean;
 }>();
 
 const emit = defineEmits<{
 	"update:mainImage": [value: AdminImage | null];
 	"update:galleryImages": [value: AdminImage[]];
+	"update:uploading": [value: boolean];
 }>();
+
+const ALLOWED_IMAGE_TYPES = new Set([
+	"image/jpeg",
+	"image/jpg",
+	"image/png",
+	"image/webp",
+	"image/gif",
+]);
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const { adminFetch, notifyError } = useAdminApi();
 const isUploadingMain = ref(false);
 const isUploadingGallery = ref(false);
 const mainInputRef = ref<HTMLInputElement | null>(null);
 const galleryInputRef = ref<HTMLInputElement | null>(null);
+
+watch(
+	[isUploadingMain, isUploadingGallery],
+	([mainBusy, galleryBusy]) => {
+		emit("update:uploading", mainBusy || galleryBusy);
+	},
+	{ immediate: true },
+);
+
+function validateImageFile(file: File): string | null {
+	const mime = (file.type || "").toLowerCase();
+	if (!mime || !ALLOWED_IMAGE_TYPES.has(mime)) {
+		return `فرمت فایل «${file.name}» مجاز نیست (فقط JPG، PNG، WebP و GIF)`;
+	}
+	if (file.size > MAX_IMAGE_BYTES) {
+		return `حجم فایل «${file.name}» بیشتر از ۸ مگابایت است`;
+	}
+	return null;
+}
 
 async function uploadSingleFile(file: File): Promise<AdminImage | null> {
 	const formData = new FormData();
@@ -36,6 +66,12 @@ async function onMainFileChange(event: Event) {
 	const file = input.files?.[0];
 	input.value = "";
 	if (!file) return;
+
+	const validationError = validateImageFile(file);
+	if (validationError) {
+		push.error(validationError);
+		return;
+	}
 
 	isUploadingMain.value = true;
 	try {
@@ -57,21 +93,49 @@ async function onGalleryFilesChange(event: Event) {
 	input.value = "";
 	if (!files.length) return;
 
+	const validFiles: File[] = [];
+	const failedNames: string[] = [];
+	for (const file of files) {
+		const validationError = validateImageFile(file);
+		if (validationError) {
+			push.error(validationError);
+			failedNames.push(file.name);
+		} else {
+			validFiles.push(file);
+		}
+	}
+	if (!validFiles.length) return;
+
 	isUploadingGallery.value = true;
+	const next = [...props.galleryImages];
+	let uploadedCount = 0;
+
 	try {
-		const next = [...props.galleryImages];
-		for (const file of files) {
-			const uploaded = await uploadSingleFile(file);
-			if (uploaded) {
-				next.push(uploaded);
+		for (const file of validFiles) {
+			try {
+				const uploaded = await uploadSingleFile(file);
+				if (uploaded) {
+					next.push(uploaded);
+					uploadedCount++;
+				}
+			} catch (err) {
+				failedNames.push(file.name);
+				notifyError(err, `آپلود فایل «${file.name}» ناموفق بود`);
 			}
 		}
-		emit("update:galleryImages", next);
-		push.success("تصاویر گالری آپلود شدند");
-	} catch (err) {
-		notifyError(err, "آپلود تصاویر گالری ناموفق بود");
 	} finally {
+		if (uploadedCount > 0) {
+			emit("update:galleryImages", next);
+		}
 		isUploadingGallery.value = false;
+	}
+
+	if (uploadedCount > 0 && failedNames.length === 0) {
+		push.success("تصاویر گالری آپلود شدند");
+	} else if (uploadedCount > 0 && failedNames.length > 0) {
+		push.warning(
+			`${uploadedCount} تصویر ذخیره شد؛ آپلود ${failedNames.length} فایل ناموفق بود`,
+		);
 	}
 }
 

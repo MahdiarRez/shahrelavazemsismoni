@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
 	const res = await wpAdminFetch(event, `/products/${id}`, {
 		method: "DELETE",
 		query: shouldForce ? { force: "1" } : undefined,
-		userId: session.id,
+		session,
 	});
 
 	await invalidateCatalogCache();

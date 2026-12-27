@@ -53,7 +53,19 @@ const {
 
 const currency = computed(() => ordersData.value?.currency || "IRR");
 
+const initialPath = route.path;
+let isComponentUnmounted = false;
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelPendingSearch() {
+	if (searchDebounceTimer !== null) {
+		clearTimeout(searchDebounceTimer);
+		searchDebounceTimer = null;
+	}
+}
+
 function syncQueryToUrl() {
+	if (isComponentUnmounted || route.path !== initialPath) return;
 	router.replace({
 		query: {
 			...(statusFilter.value !== "any" ? { status: statusFilter.value } : {}),
@@ -63,6 +75,7 @@ function syncQueryToUrl() {
 }
 
 function triggerFilterReload() {
+	if (isComponentUnmounted || route.path !== initialPath) return;
 	syncQueryToUrl();
 	if (page.value !== 1) {
 		page.value = 1;
@@ -73,21 +86,31 @@ function triggerFilterReload() {
 
 let skipNextSearchWatch = false;
 
-const debouncedSearch = useDebounceFn(() => {
-	triggerFilterReload();
-}, 350);
+function scheduleDebouncedSearch() {
+	cancelPendingSearch();
+	searchDebounceTimer = setTimeout(() => {
+		searchDebounceTimer = null;
+		triggerFilterReload();
+	}, 350);
+}
+
+onBeforeUnmount(() => {
+	isComponentUnmounted = true;
+	cancelPendingSearch();
+});
 
 watch(search, () => {
 	if (skipNextSearchWatch) {
 		skipNextSearchWatch = false;
 		return;
 	}
-	debouncedSearch();
+	scheduleDebouncedSearch();
 });
 
 watch(
 	() => route.query,
 	(q) => {
+		if (isComponentUnmounted || route.path !== initialPath) return;
 		const nextStatus = (q.status || "any").toString();
 		const nextSearch = (q.search || "").toString();
 		const nextPage = Number(q.page || 1) || 1;
@@ -98,6 +121,7 @@ watch(
 			changed = true;
 		}
 		if (nextSearch !== search.value) {
+			cancelPendingSearch();
 			skipNextSearchWatch = true;
 			search.value = nextSearch;
 			changed = true;

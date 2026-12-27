@@ -7,6 +7,7 @@ export interface AdminUser {
 }
 
 export interface AdminSessionPayload extends AdminUser {
+	sessionSig: string;
 	exp: number;
 	jti: string;
 }

@@ -39,8 +39,10 @@ export function tomanInputToStorePrice(
 	currency: StoreCurrency = "IRR",
 ): string {
 	if (tomanInput === null || tomanInput === undefined) return "";
-	const cleaned = toEnglishDigits(String(tomanInput)).replace(/[^\d.]/g, "");
-	if (!cleaned) return "";
+	const raw = toEnglishDigits(String(tomanInput)).trim();
+	if (!raw || raw.includes("-")) return "";
+	const cleaned = raw.replace(/[,،\s]/g, "");
+	if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return "";
 	const toman = Number(cleaned);
 	if (!Number.isFinite(toman) || toman < 0) return "";
 

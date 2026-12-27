@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
 	const res = await wpAdminFetch(event, `/products/${id}`, {
 		method: "PATCH",
 		body: parsed.data,
-		userId: session.id,
+		session,
 	});
 
 	await invalidateCatalogCache();

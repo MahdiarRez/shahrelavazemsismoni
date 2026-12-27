@@ -11,10 +11,14 @@ import {
 import {
 	deriveSigningKey,
 	isSameOriginRequest,
+	parseWpAdminUpstreamError,
+	resolveClientIp,
 	resolveWpAdminSecret,
+	sanitizeUpstreamErrorMessage,
 	signAdminToken,
 	verifyAdminToken,
 } from "../server/utils/adminToken.ts";
+import { formatJalaliDate } from "../shared/helpers/index.js";
 import type { AdminSessionPayload, AdminUser } from "../shared/types/admin.ts";
 import {
 	adminLoginSchema,
@@ -30,8 +34,11 @@ import {
 } from "../shared/utils/adminOrderStatus.ts";
 import {
 	buildAttributeNamePatch,
+	buildVariationComboSignature,
 	buildVariationStockQuantityPatch,
 	buildVariationStockStatusPatch,
+	normalizeVariationAttributeKey,
+	removeVariationAttributeKey,
 	renameVariationAttributeKey,
 } from "../shared/utils/adminVariations.ts";
 
@@ -50,11 +57,15 @@ describe("adminCurrency utilities", () => {
 		assert.equal(tomanInputToStorePrice("۱۵۰,۰۰۰", "IRT"), "150000");
 	});
 
-	it("handles empty and invalid values safely", () => {
+	it("handles empty, negative, and malformed values safely", () => {
 		assert.equal(storePriceToTomanNumber(null, "IRR"), null);
 		assert.equal(storePriceToTomanNumber("", "IRR"), null);
 		assert.equal(storePriceToFormattedToman("", "IRR"), "—");
 		assert.equal(tomanInputToStorePrice("", "IRR"), "");
+		assert.equal(tomanInputToStorePrice("-150000", "IRR"), "");
+		assert.equal(tomanInputToStorePrice("-۱۵۰,۰۰۰", "IRR"), "");
+		assert.equal(tomanInputToStorePrice("12.34.56", "IRR"), "");
+		assert.equal(tomanInputToStorePrice("abc", "IRR"), "");
 		assert.equal(formatToman(0), "۰");
 	});
 });
@@ -67,33 +78,39 @@ describe("adminAuth HMAC token signing and verification", () => {
 		email: "admin@example.com",
 		roles: ["administrator"],
 	};
+	const dummySessionSecret = "dummy-admin-session-secret-0123456789abcdef";
+	const dummyOtherSecret = "dummy-other-session-secret-fedcba9876543210";
+	const dummySessionSig = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
-	it("derives key from dedicated secret or falls back to checkout secret", () => {
-		const dedicated = deriveSigningKey("0123456789abcdef", "fedcba9876543210");
-		const fallback = deriveSigningKey("", "fedcba9876543210");
+	it("enforces dedicated >=32 char signing secret with no checkout fallback", () => {
+		const dedicated = deriveSigningKey(dummySessionSecret);
 		assert.ok(Buffer.isBuffer(dedicated) && dedicated.length === 32);
-		assert.ok(Buffer.isBuffer(fallback) && fallback.length === 32);
-		assert.notDeepEqual(dedicated, fallback);
-		assert.throws(() => deriveSigningKey("short", "tiny"));
+		assert.throws(() => deriveSigningKey(""));
+		assert.throws(() => deriveSigningKey("too-short-secret-31-chars-12345"));
 	});
 
-	it("verifies valid tokens and rejects expired or tampered tokens", () => {
-		const key = deriveSigningKey("super-secret-admin-key-123456", "");
+	it("verifies valid tokens with sessionSig and rejects expired, tampered, or unsigned-session tokens", () => {
+		const key = deriveSigningKey(dummySessionSecret);
 		const now = 1_700_000_000;
-		const token = signAdminToken(testUser, key, now);
+		const token = signAdminToken(testUser, key, dummySessionSig, now);
 
 		const decoded: AdminSessionPayload | null = verifyAdminToken(token, key, now + 60);
 		assert.ok(decoded);
 		assert.equal(decoded.id, 1);
 		assert.equal(decoded.username, "admin");
+		assert.equal(decoded.sessionSig, dummySessionSig);
 		assert.equal(typeof decoded.jti, "string");
 		assert.ok(decoded.jti.length >= 16);
 
 		// Different tokens get distinct jti values
-		const token2 = signAdminToken(testUser, key, now);
+		const token2 = signAdminToken(testUser, key, dummySessionSig, now);
 		const decoded2 = verifyAdminToken(token2, key, now + 60);
 		assert.ok(decoded2);
 		assert.notEqual(decoded.jti, decoded2.jti);
+
+		// Missing or too-short sessionSig is rejected on sign
+		assert.throws(() => signAdminToken(testUser, key, "", now));
+		assert.throws(() => signAdminToken(testUser, key, "short-sig", now));
 
 		// Expired after 24 hours
 		assert.equal(verifyAdminToken(token, key, now + 60 * 60 * 24 + 1), null);
@@ -105,40 +122,131 @@ describe("adminAuth HMAC token signing and verification", () => {
 
 		// Tampered payload
 		const fakePayload = Buffer.from(
-			JSON.stringify({ ...testUser, id: 99, exp: now + 9999, jti: "fake-jti" }),
+			JSON.stringify({
+				...testUser,
+				id: 99,
+				sessionSig: dummySessionSig,
+				exp: now + 9999,
+				jti: "fake-jti",
+			}),
 		).toString("base64url");
 		assert.equal(verifyAdminToken(`${fakePayload}.${sigPart}`, key, now + 10), null);
 
 		// Wrong key
-		const otherKey = deriveSigningKey("another-secret-admin-key-987654", "");
+		const otherKey = deriveSigningKey(dummyOtherSecret);
 		assert.equal(verifyAdminToken(token, otherKey, now + 10), null);
 	});
 
 	it("accepts shop_manager role and rejects tokens without administrator/shop_manager roles", () => {
-		const key = deriveSigningKey("super-secret-admin-key-123456", "");
+		const key = deriveSigningKey(dummySessionSecret);
 		const now = 1_700_000_000;
 
-		const managerToken = signAdminToken({ ...testUser, roles: ["shop_manager"] }, key, now);
+		const managerToken = signAdminToken(
+			{ ...testUser, roles: ["shop_manager"] },
+			key,
+			dummySessionSig,
+			now,
+		);
 		assert.ok(verifyAdminToken(managerToken, key, now + 10));
 
-		const customerToken = signAdminToken({ ...testUser, roles: ["customer"] }, key, now);
+		const customerToken = signAdminToken(
+			{ ...testUser, roles: ["customer"] },
+			key,
+			dummySessionSig,
+			now,
+		);
 		assert.equal(verifyAdminToken(customerToken, key, now + 10), null);
 
-		const subscriberToken = signAdminToken({ ...testUser, roles: ["subscriber"] }, key, now);
+		const subscriberToken = signAdminToken(
+			{ ...testUser, roles: ["subscriber"] },
+			key,
+			dummySessionSig,
+			now,
+		);
 		assert.equal(verifyAdminToken(subscriberToken, key, now + 10), null);
 
-		const emptyRolesToken = signAdminToken({ ...testUser, roles: [] }, key, now);
+		const emptyRolesToken = signAdminToken({ ...testUser, roles: [] }, key, dummySessionSig, now);
 		assert.equal(verifyAdminToken(emptyRolesToken, key, now + 10), null);
 	});
 
-	it("resolves WP admin shared secret with headlessAdminSecret taking precedence", () => {
+	it("enforces dedicated >=32 char WP admin secret with no fallback", () => {
+		const validAdminSecret = "dummy-wp-admin-secret-0123456789abcdef";
+		assert.equal(resolveWpAdminSecret(validAdminSecret), validAdminSecret);
+		assert.equal(resolveWpAdminSecret(`  ${validAdminSecret}  `), validAdminSecret);
+		assert.equal(resolveWpAdminSecret("short-wp-secret-under-32"), "");
+		assert.equal(resolveWpAdminSecret(""), "");
+	});
+
+	it("resolves client IP safely behind Cloudflare, Nginx/Liara, and multi-hop X-Forwarded-For", () => {
 		assert.equal(
-			resolveWpAdminSecret("dedicated-admin-secret", "checkout-secret"),
-			"dedicated-admin-secret",
+			resolveClientIp({
+				cfConnectingIp: "198.51.100.10",
+				xForwardedFor: "203.0.113.99, 198.51.100.10",
+			}),
+			"198.51.100.10",
 		);
-		assert.equal(resolveWpAdminSecret("", "checkout-secret"), "checkout-secret");
-		assert.equal(resolveWpAdminSecret("   ", "checkout-secret"), "checkout-secret");
-		assert.equal(resolveWpAdminSecret("", ""), "");
+		assert.equal(
+			resolveClientIp({
+				xRealIp: "198.51.100.20",
+				xForwardedFor: "1.2.3.4, 198.51.100.20",
+			}),
+			"198.51.100.20",
+		);
+		// Spoofed leftmost X-Forwarded-For is ignored in favor of rightmost public hop
+		assert.equal(
+			resolveClientIp({
+				xForwardedFor: "203.0.113.5, 198.51.100.30, 10.0.0.5",
+			}),
+			"198.51.100.30",
+		);
+		assert.equal(
+			resolveClientIp({
+				remoteAddress: "::ffff:192.0.2.44",
+			}),
+			"192.0.2.44",
+		);
+		assert.equal(resolveClientIp({}), "unknown");
+	});
+
+	it("sanitizes upstream HTML/PHP traces and maps timeouts to 504", () => {
+		const htmlErr = parseWpAdminUpstreamError({
+			response: { status: 502, _data: "<html><body><h1>502 Bad Gateway</h1></body></html>" },
+		});
+		assert.equal(htmlErr.statusCode, 502);
+		assert.equal(htmlErr.message.includes("<html"), false);
+
+		const phpTraceErr = parseWpAdminUpstreamError({
+			response: {
+				status: 500,
+				_data: JSON.stringify({
+					code: "internal_error",
+					message: "Fatal error: Uncaught Exception in /var/www/wp-content/mu-plugins/headless-admin-api.php on line 42",
+				}),
+			},
+		});
+		assert.equal(phpTraceErr.statusCode, 500);
+		assert.equal(phpTraceErr.message.includes("wp-content"), false);
+		assert.equal(
+			sanitizeUpstreamErrorMessage("<b>Broken</b>", "خطای امن"),
+			"خطای امن",
+		);
+
+		const cleanErr = parseWpAdminUpstreamError({
+			response: {
+				status: 400,
+				_data: JSON.stringify({ code: "duplicate_sku", message: "کد کالا تکراری است" }),
+			},
+		});
+		assert.equal(cleanErr.statusCode, 400);
+		assert.equal(cleanErr.code, "duplicate_sku");
+		assert.equal(cleanErr.message, "کد کالا تکراری است");
+
+		const timeoutErr = parseWpAdminUpstreamError({
+			name: "TimeoutError",
+			message: "The operation was aborted due to timeout",
+		});
+		assert.equal(timeoutErr.statusCode, 504);
+		assert.equal(timeoutErr.code, "wp_admin_timeout");
 	});
 
 	it("enforces same-origin CSRF check on mutating methods and allows safe methods", () => {
@@ -239,6 +347,53 @@ describe("adminSchemas validation and normalization", () => {
 			assert.equal(res.data.sale_price, "990000");
 			assert.equal(res.data.stock_quantity, 12);
 		}
+	});
+
+	it("rejects negative/malformed prices and stock, and sale_price without valid regular_price", () => {
+		assert.equal(
+			createProductSchema.safeParse({
+				name: "کالسکه نوزاد",
+				regular_price: "-100000",
+			}).success,
+			false,
+		);
+		assert.equal(
+			createProductSchema.safeParse({
+				name: "کالسکه نوزاد",
+				regular_price: "12.34.56",
+			}).success,
+			false,
+		);
+		assert.equal(
+			createProductSchema.safeParse({
+				name: "کالسکه نوزاد",
+				stock_quantity: "-5",
+			}).success,
+			false,
+		);
+		assert.equal(
+			createProductSchema.safeParse({
+				name: "کالسکه نوزاد",
+				regular_price: "",
+				sale_price: "500000",
+			}).success,
+			false,
+		);
+		assert.equal(
+			createProductSchema.safeParse({
+				name: "کالسکه نوزاد",
+				regular_price: "500000",
+				sale_price: "500000",
+			}).success,
+			false,
+		);
+		assert.equal(
+			updateProductSchema.safeParse({
+				regular_price: "",
+				sale_price: "500000",
+			}).success,
+			false,
+		);
 	});
 
 	it("allows partial quick-edit updates without injecting create defaults", () => {
@@ -344,7 +499,7 @@ describe("adminVariations attribute and stock state helpers", () => {
 		assert.deepEqual(buildAttributeNamePatch("pa_color", "رنگ جدید"), { name: "رنگ جدید" });
 	});
 
-	it("syncs manageStock and stockStatus on stock quantity input", () => {
+	it("syncs manageStock and stockStatus on stock quantity input and rejects negatives", () => {
 		assert.deepEqual(buildVariationStockQuantityPatch("۵"), {
 			manageStock: true,
 			stockQuantity: "۵",
@@ -359,6 +514,32 @@ describe("adminVariations attribute and stock state helpers", () => {
 			manageStock: false,
 			stockQuantity: "",
 		});
+		assert.deepEqual(buildVariationStockQuantityPatch("-5"), {
+			manageStock: false,
+			stockQuantity: "",
+		});
+	});
+
+	it("matches Persian global taxonomy slugs (pa_%d8%b1%d9%86%da%af vs pa_رنگ) and cleans removed attribute keys", () => {
+		assert.equal(
+			normalizeVariationAttributeKey("pa_%d8%b1%d9%86%da%af"),
+			normalizeVariationAttributeKey("pa_رنگ"),
+		);
+		const rawSig = buildVariationComboSignature({
+			"pa_%d8%b1%d9%86%da%af": "آبی",
+			سایز: "M",
+		});
+		const decodedSig = buildVariationComboSignature({
+			سایز: "M",
+			pa_رنگ: "آبی",
+		});
+		assert.equal(rawSig, decodedSig);
+
+		const cleaned = removeVariationAttributeKey(
+			[{ id: 1, attributes: { "pa_%d8%b1%d9%86%da%af": "آبی", سایز: "M" } }],
+			"pa_رنگ",
+		);
+		assert.deepEqual(cleaned, [{ id: 1, attributes: { سایز: "M" } }]);
 	});
 
 	it("disables manageStock when manually toggling conflicting stockStatus", () => {
@@ -442,11 +623,23 @@ describe("adminVariations attribute and stock state helpers", () => {
 	});
 });
 
-describe("storefront i18n product keys", () => {
+describe("storefront i18n product keys and Jalali formatting", () => {
 	it("defines product.out_of_stock in both fa-IR and en-GB locales", () => {
 		const fa = JSON.parse(fs.readFileSync(new URL("../i18n/locales/fa-IR.json", import.meta.url), "utf8"));
 		const en = JSON.parse(fs.readFileSync(new URL("../i18n/locales/en-GB.json", import.meta.url), "utf8"));
 		assert.equal(fa.product.out_of_stock, "ناموجود");
 		assert.equal(en.product.out_of_stock, "Out of Stock");
+	});
+
+	it("formats Jalali dates deterministically in Asia/Tehran timezone across midnight boundary", () => {
+		// 2026-12-26T22:00:00Z is 2026-12-27T01:30:00+03:30 (6 Dey 1405 in Tehran, vs 5 Dey in UTC)
+		const tehranExpected = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+			year: "numeric",
+			month: "long",
+			day: "numeric",
+			timeZone: "Asia/Tehran",
+		}).format(new Date("2026-12-26T22:00:00Z"));
+		assert.equal(formatJalaliDate("2026-12-26T22:00:00Z"), tehranExpected);
+		assert.equal(formatJalaliDate("2026-12-27T01:30:00+03:30"), tehranExpected);
 	});
 });

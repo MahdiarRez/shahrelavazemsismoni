@@ -41,7 +41,13 @@ const statusInput = ref("");
 const trackingInput = ref("");
 const statusNoteInput = ref("");
 const completeOnTracking = ref(false);
-const isUpdatingOrder = ref(false);
+const isSavingTracking = ref(false);
+const isSavingStatus = ref(false);
+const showStatusConfirm = ref(false);
+
+const DESTRUCTIVE_ORDER_STATUSES = new Set(["cancelled", "refunded"]);
+const isStatusChanged = computed(() => Boolean(order.value && statusInput.value && statusInput.value !== order.value.status));
+const isDestructiveTargetStatus = computed(() => DESTRUCTIVE_ORDER_STATUSES.has(statusInput.value));
 
 const newNoteText = ref("");
 const isCustomerNote = ref(false);
@@ -53,9 +59,14 @@ watch(
 		if (!o) return;
 		statusInput.value = o.status;
 		trackingInput.value = o.post_tracking_code || "";
+		showStatusConfirm.value = false;
 	},
 	{ immediate: true },
 );
+
+watch(statusInput, () => {
+	showStatusConfirm.value = false;
+});
 
 const { copy, isSupported: isClipboardSupported } = useClipboard({ legacy: true });
 
@@ -74,22 +85,62 @@ const shippingRecipient = computed(() => {
 	};
 });
 
-async function saveTrackingAndStatus(fromTrackingButton = false) {
-	if (!order.value || isUpdatingOrder.value) return;
-	isUpdatingOrder.value = true;
+async function saveTrackingCode() {
+	if (!order.value || isSavingTracking.value || isSavingStatus.value) return;
+	isSavingTracking.value = true;
 
 	try {
-		const targetStatus =
-			fromTrackingButton && completeOnTracking.value && trackingInput.value.trim()
-				? "completed"
-				: statusInput.value;
-
+		const trimmedTracking = trackingInput.value.trim();
 		const body: Record<string, any> = {
-			post_tracking_code: trackingInput.value.trim(),
+			post_tracking_code: trimmedTracking,
 		};
-		if (targetStatus && targetStatus !== order.value.status) {
-			body.status = targetStatus;
+		if (
+			completeOnTracking.value &&
+			trimmedTracking &&
+			order.value.status !== "completed"
+		) {
+			body.status = "completed";
 		}
+
+		const res = await adminFetch<{ order: AdminOrderDetail; currency: string }>(
+			`/api/admin/orders/${order.value.id}`,
+			{
+				method: "PATCH",
+				body,
+			},
+		);
+
+		data.value = res;
+		push.success("کد رهگیری ذخیره شد");
+	} catch (err) {
+		notifyError(err, "خطا در ذخیره کد رهگیری");
+	} finally {
+		isSavingTracking.value = false;
+	}
+}
+
+function requestStatusUpdate() {
+	if (!order.value || isSavingStatus.value || isSavingTracking.value) return;
+	if (!isStatusChanged.value) {
+		push.warning("لطفاً ابتدا وضعیت جدیدی انتخاب کنید");
+		return;
+	}
+	if (isDestructiveTargetStatus.value && !showStatusConfirm.value) {
+		showStatusConfirm.value = true;
+		return;
+	}
+	void executeStatusUpdate();
+}
+
+async function executeStatusUpdate() {
+	if (!order.value || isSavingStatus.value || isSavingTracking.value) return;
+	if (!isStatusChanged.value) return;
+	isSavingStatus.value = true;
+
+	try {
+		const body: Record<string, any> = {
+			status: statusInput.value,
+		};
 		const trimmedNote = statusNoteInput.value.trim();
 		if (trimmedNote) {
 			body.note = trimmedNote;
@@ -105,11 +156,12 @@ async function saveTrackingAndStatus(fromTrackingButton = false) {
 
 		data.value = res;
 		statusNoteInput.value = "";
-		push.success("اطلاعات سفارش و کد رهگیری ذخیره شد");
+		showStatusConfirm.value = false;
+		push.success("وضعیت سفارش بروزرسانی شد");
 	} catch (err) {
-		notifyError(err, "خطا در بروزرسانی سفارش");
+		notifyError(err, "خطا در بروزرسانی وضعیت سفارش");
 	} finally {
-		isUpdatingOrder.value = false;
+		isSavingStatus.value = false;
 	}
 }
 
@@ -432,10 +484,10 @@ function printPackingSlip() {
 
 						<button
 							type="button"
-							:disabled="isUpdatingOrder"
-							@click="saveTrackingAndStatus(true)"
+							:disabled="isSavingTracking || isSavingStatus"
+							@click="saveTrackingCode()"
 							class="w-full h-10 rounded-xl bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-black text-xs font-semibold flex items-center justify-center gap-1.5 hover:brightness-110 transition disabled:opacity-50">
-							<UIcon v-if="isUpdatingOrder" name="i-svg-spinners-90-ring-with-bg" size="16" />
+							<UIcon v-if="isSavingTracking" name="i-svg-spinners-90-ring-with-bg" size="16" />
 							<span>ذخیره کد رهگیری</span>
 						</button>
 					</div>
@@ -447,7 +499,8 @@ function printPackingSlip() {
 
 						<select
 							v-model="statusInput"
-							class="w-full h-10 px-3 rounded-xl text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
+							:disabled="isSavingStatus || isSavingTracking"
+							class="w-full h-10 px-3 rounded-xl text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none disabled:opacity-50">
 							<option
 								v-for="opt in ADMIN_ORDER_STATUS_OPTIONS"
 								:key="opt.value"
@@ -459,15 +512,43 @@ function printPackingSlip() {
 						<input
 							v-model="statusNoteInput"
 							type="text"
+							:disabled="!isStatusChanged || isSavingStatus || isSavingTracking"
 							placeholder="توضیح تغییر وضعیت (اختیاری)"
-							class="w-full h-10 px-3 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none" />
+							class="w-full h-10 px-3 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none disabled:opacity-50" />
+
+						<div
+							v-if="showStatusConfirm"
+							class="p-3 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 space-y-2.5">
+							<p class="text-xs font-medium text-red-700 dark:text-red-300 leading-5">
+								تغییر وضعیت به «{{ statusInput === "cancelled" ? "لغو شده" : "مرجوع شده" }}» ممکن است موجودی انبار را بازگرداند و اعلان سیستم ارسال کند. ادامه می‌دهید؟
+							</p>
+							<div class="flex items-center gap-2">
+								<button
+									type="button"
+									:disabled="isSavingStatus"
+									@click="executeStatusUpdate()"
+									class="flex-1 h-9 rounded-xl bg-red-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50">
+									<UIcon v-if="isSavingStatus" name="i-svg-spinners-90-ring-with-bg" size="14" />
+									<span>بله، تغییر وضعیت</span>
+								</button>
+								<button
+									type="button"
+									:disabled="isSavingStatus"
+									@click="showStatusConfirm = false"
+									class="px-3 h-9 rounded-xl bg-neutral-200 dark:bg-neutral-800 text-xs font-medium disabled:opacity-50">
+									انصراف
+								</button>
+							</div>
+						</div>
 
 						<button
+							v-else
 							type="button"
-							:disabled="isUpdatingOrder"
-							@click="saveTrackingAndStatus(false)"
-							class="w-full h-10 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-black text-xs font-semibold hover:opacity-90 transition disabled:opacity-50">
-							بروزرسانی وضعیت
+							:disabled="!isStatusChanged || isSavingStatus || isSavingTracking"
+							@click="requestStatusUpdate()"
+							class="w-full h-10 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-black text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 transition disabled:opacity-50">
+							<UIcon v-if="isSavingStatus" name="i-svg-spinners-90-ring-with-bg" size="16" />
+							<span>بروزرسانی وضعیت</span>
 						</button>
 					</div>
 

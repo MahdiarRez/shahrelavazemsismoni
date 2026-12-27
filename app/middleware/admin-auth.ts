@@ -14,7 +14,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
 	const { fetchMe } = useAdminAuth();
 	const currentUser = await fetchMe();
 
-	const isLoginPage = to.path === loginPath;
+	const normalizedToPath = to.path.replace(/\/+$/, "") || "/";
+	const isLoginPage = normalizedToPath === loginPath;
 
 	if (!currentUser && !isLoginPage) {
 		return navigateTo(loginPath);

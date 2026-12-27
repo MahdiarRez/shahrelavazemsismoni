@@ -4,8 +4,11 @@ import { toEnglishDigits, toPersianDigits } from "~~/shared/helpers";
 import type { AdminGlobalAttribute } from "~~/shared/types/admin";
 import {
 	buildAttributeNamePatch,
+	buildVariationComboSignature,
 	buildVariationStockQuantityPatch,
 	buildVariationStockStatusPatch,
+	normalizeVariationAttributeKey,
+	removeVariationAttributeKey,
 	renameVariationAttributeKey,
 	type VariationStockStatus,
 } from "~~/shared/utils/adminVariations";
@@ -59,7 +62,13 @@ function addAttribute() {
 	if (selectedGlobalSlug.value) {
 		const globalAttr = props.globalAttributes.find((a) => a.slug === selectedGlobalSlug.value);
 		if (globalAttr) {
-			if (next.some((a) => a.slug === globalAttr.slug)) {
+			if (
+				next.some(
+					(a) =>
+						normalizeVariationAttributeKey(a.slug) ===
+						normalizeVariationAttributeKey(globalAttr.slug),
+				)
+			) {
 				push.warning("این ویژگی قبلاً اضافه شده است");
 				return;
 			}
@@ -105,10 +114,18 @@ function onAttrNameInput(index: number, nextName: string) {
 }
 
 function removeAttr(index: number) {
+	const removed = props.attributes[index];
 	emit(
 		"update:attributes",
 		props.attributes.filter((_, idx) => idx !== index),
 	);
+	if (removed) {
+		const removedKey = removed.slug.trim() || removed.name.trim();
+		const cleanedVariations = removeVariationAttributeKey(props.variations, removedKey);
+		if (cleanedVariations !== props.variations) {
+			emit("update:variations", cleanedVariations);
+		}
+	}
 }
 
 function generateVariations() {
@@ -140,21 +157,20 @@ function generateVariations() {
 		}
 	}
 
-	const comboSignature = (attrs: Record<string, string>) =>
-		Object.keys(attrs)
-			.sort()
-			.map((k) => `${k}:${attrs[k]}`)
-			.join("|");
-
 	const existingBySig = new Map<string, EditableVariation>();
 	for (const v of props.variations) {
-		existingBySig.set(comboSignature(v.attributes), v);
+		existingBySig.set(buildVariationComboSignature(v.attributes), v);
 	}
 
 	const next: EditableVariation[] = combos.map((attrs) => {
-		const sig = comboSignature(attrs);
+		const sig = buildVariationComboSignature(attrs);
 		const existing = existingBySig.get(sig);
-		if (existing) return existing;
+		if (existing) {
+			return {
+				...existing,
+				attributes: attrs,
+			};
+		}
 		return {
 			sku: "",
 			regularPriceToman: "",

@@ -13,7 +13,8 @@ export const useAdminApi = () => {
 			return (await requestFetch(url, options)) as T;
 		} catch (err: any) {
 			const status = err?.statusCode || err?.response?.status;
-			if (status === 401) {
+			const code = err?.data?.data?.code || err?.data?.code;
+			if (status === 401 || (status === 403 && code === "forbidden_role")) {
 				await nuxtApp.runWithContext(() => handleUnauthorized());
 			}
 			throw err;

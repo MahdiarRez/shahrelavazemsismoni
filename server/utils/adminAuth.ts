@@ -13,6 +13,8 @@ import {
 	deriveSigningKey,
 	hasPermittedAdminRole,
 	isSameOriginRequest,
+	parseWpAdminUpstreamError,
+	resolveClientIp,
 	resolveWpAdminSecret,
 	signAdminToken,
 	verifyAdminToken,
@@ -20,18 +22,17 @@ import {
 
 export const ADMIN_SESSION_COOKIE = "admin_session";
 const REVOKED_JTI_PREFIX = "admin:revoked:";
+const WP_ADMIN_JSON_TIMEOUT_MS = 20_000;
+const WP_ADMIN_UPLOAD_TIMEOUT_MS = 45_000;
 
 function getSigningKeyFromEvent(event?: H3Event): Buffer {
 	const config = useRuntimeConfig(event);
 	try {
-		return deriveSigningKey(
-			String(config.adminSessionSecret || ""),
-			String(config.headlessCheckoutSecret || ""),
-		);
+		return deriveSigningKey(String(config.adminSessionSecret || ""));
 	} catch {
 		throw createError({
 			statusCode: 500,
-			message: "کلید امنیتی پنل مدیریت تنظیم نشده است",
+			message: "کلید امنیتی نشست پنل مدیریت تنظیم نشده است",
 		});
 	}
 }
@@ -40,6 +41,15 @@ function isHttpsRequest(event: H3Event): boolean {
 	const forwarded = getRequestHeader(event, "x-forwarded-proto");
 	if (forwarded) return forwarded.toLowerCase().includes("https");
 	return getRequestProtocol(event) === "https";
+}
+
+export function getAdminClientIp(event: H3Event): string {
+	return resolveClientIp({
+		cfConnectingIp: getRequestHeader(event, "cf-connecting-ip"),
+		xRealIp: getRequestHeader(event, "x-real-ip"),
+		xForwardedFor: getRequestHeader(event, "x-forwarded-for"),
+		remoteAddress: event.node.req.socket?.remoteAddress,
+	});
 }
 
 export function assertSameOrigin(event: H3Event): void {
@@ -59,9 +69,13 @@ export function assertSameOrigin(event: H3Event): void {
 	}
 }
 
-export function setAdminSessionCookie(event: H3Event, user: AdminUser): void {
+export function setAdminSessionCookie(
+	event: H3Event,
+	user: AdminUser,
+	sessionSig: string,
+): void {
 	const key = getSigningKeyFromEvent(event);
-	const token = signAdminToken(user, key);
+	const token = signAdminToken(user, key, sessionSig);
 	setCookie(event, ADMIN_SESSION_COOKIE, token, {
 		path: "/",
 		httpOnly: true,
@@ -143,15 +157,12 @@ export async function requireAdminSession(event: H3Event): Promise<AdminSessionP
 export function getWpAdminConfig(event?: H3Event): { wpBase: string; secret: string } {
 	const config = useRuntimeConfig(event);
 	const wpBase = String(config.public.wpBaseUrl || "").replace(/\/$/, "");
-	const secret = resolveWpAdminSecret(
-		String(config.headlessAdminSecret || ""),
-		String(config.headlessCheckoutSecret || ""),
-	);
+	const secret = resolveWpAdminSecret(String(config.headlessAdminSecret || ""));
 
 	if (!wpBase || !secret) {
 		throw createError({
 			statusCode: 500,
-			message: "تنظیمات اتصال به وردپرس انجام نشده است",
+			message: "تنظیمات امنیتی اتصال به سرویس مدیریت وردپرس انجام نشده است",
 		});
 	}
 
@@ -166,6 +177,8 @@ export async function wpAdminFetch<T>(
 		query?: Record<string, any>;
 		body?: any;
 		userId?: number;
+		sessionSig?: string;
+		session?: Pick<AdminSessionPayload, "id" | "sessionSig">;
 	} = {},
 ): Promise<T> {
 	const { wpBase, secret } = getWpAdminConfig(event);
@@ -173,8 +186,14 @@ export async function wpAdminFetch<T>(
 		"X-Admin-Secret": secret,
 	};
 
-	if (options.userId) {
-		headers["X-Admin-User-Id"] = String(options.userId);
+	const effectiveUserId = options.session?.id ?? options.userId;
+	const effectiveSessionSig = options.session?.sessionSig ?? options.sessionSig;
+
+	if (effectiveUserId) {
+		headers["X-Admin-User-Id"] = String(effectiveUserId);
+	}
+	if (effectiveSessionSig) {
+		headers["X-Admin-Session-Sig"] = effectiveSessionSig;
 	}
 
 	const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -188,37 +207,36 @@ export async function wpAdminFetch<T>(
 			query: options.query,
 			body: options.body,
 			headers,
+			timeout: isFormData ? WP_ADMIN_UPLOAD_TIMEOUT_MS : WP_ADMIN_JSON_TIMEOUT_MS,
+			retry: 0,
 		});
 	} catch (err: any) {
-		const status = err?.response?.status || err?.statusCode || 502;
-		if (options.userId && status === 401) {
+		const parsedErr = parseWpAdminUpstreamError(err);
+
+		if (
+			effectiveUserId &&
+			(parsedErr.statusCode === 401 ||
+				(parsedErr.statusCode === 403 && parsedErr.code === "forbidden_role"))
+		) {
 			const session = await getAdminSession(event);
 			if (session) {
 				await revokeAdminSession(session);
 			}
 			clearAdminSessionCookie(event);
 		}
-		const rawData = err?.response?._data ?? err?.data;
-		let parsed: any = rawData;
 
-		if (typeof rawData === "string") {
-			try {
-				parsed = JSON.parse(rawData);
-			} catch {
-				parsed = { message: rawData };
-			}
+		if (parsedErr.statusCode >= 500) {
+			console.error(
+				`[wpAdminFetch] ${options.method || "GET"} ${path} failed (${parsedErr.statusCode}/${parsedErr.code}):`,
+				err?.message || err,
+			);
 		}
 
-		const message =
-			parsed?.message ||
-			(typeof parsed === "string" && !parsed.includes("<html") ? parsed : null) ||
-			"خطا در ارتباط با سرور مدیریت وردپرس";
-
 		throw createError({
-			statusCode: status >= 400 && status < 600 ? status : 502,
-			message,
+			statusCode: parsedErr.statusCode,
+			message: parsedErr.message,
 			data: {
-				code: parsed?.code || "wp_admin_error",
+				code: parsedErr.code,
 			},
 		});
 	}

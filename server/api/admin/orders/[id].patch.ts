@@ -26,6 +26,6 @@ export default defineEventHandler(async (event) => {
 	return await wpAdminFetch(event, `/orders/${id}`, {
 		method: "PATCH",
 		body: parsed.data,
-		userId: session.id,
+		session,
 	});
 });

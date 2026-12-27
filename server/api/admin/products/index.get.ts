@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
 	const query = getQuery(event);
 
 	return await wpAdminFetch(event, "/products", {
-		userId: session.id,
+		session,
 		query: {
 			page: query.page,
 			per_page: query.per_page,
