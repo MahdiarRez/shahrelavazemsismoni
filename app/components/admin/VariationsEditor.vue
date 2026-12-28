@@ -256,21 +256,25 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 </script>
 
 <template>
-	<div class="space-y-5">
-		<!-- Attributes Builder -->
-		<div class="space-y-3">
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<h4 class="text-sm font-bold">۱. ویژگی‌های تنوع (سایز، رنگ، مدل...)</h4>
-					<p class="text-xs text-neutral-500 dark:text-neutral-400">
+	<div class="space-y-6 min-w-0">
+		<!-- Step 1: Attributes Builder -->
+		<div class="space-y-3.5 min-w-0">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<div class="min-w-0">
+					<h3 class="text-sm font-bold text-neutral-900 dark:text-neutral-100">
+						۱. ویژگی‌های تنوع (سایز، رنگ، مدل...)
+					</h3>
+					<p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
 						مقادیر هر ویژگی را با کاما (، یا ,) جدا کنید و سپس تنوع‌ها را بسازید.
 					</p>
 				</div>
-				<div class="flex items-center gap-2">
+
+				<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
 					<select
 						v-if="globalAttributes.length"
 						v-model="selectedGlobalSlug"
-						class="h-9 px-3 rounded-xl text-xs bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
+						aria-label="انتخاب ویژگی سراسری"
+						class="w-full sm:w-52 min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition">
 						<option value="">ویژگی دلخواه جدید</option>
 						<option
 							v-for="ga in globalAttributes"
@@ -279,120 +283,151 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 							{{ ga.name }} ({{ ga.slug }})
 						</option>
 					</select>
+
 					<button
 						type="button"
 						@click="addAttribute"
-						class="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold bg-neutral-900 dark:bg-white text-white dark:text-black hover:opacity-90 transition">
-						<UIcon name="i-iconamoon-sign-plus-bold" size="14" />
+						class="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 hover:opacity-90 active:scale-[0.99] transition shrink-0">
+						<UIcon name="i-iconamoon-sign-plus-bold" size="16" aria-hidden="true" />
 						<span>افزودن ویژگی</span>
 					</button>
 				</div>
 			</div>
 
-			<div v-if="attributes.length" class="space-y-2.5">
+			<!-- Attribute Rows (stacked cleanly on mobile) -->
+			<div v-if="attributes.length" class="space-y-3">
 				<div
 					v-for="(attr, idx) in attributes"
 					:key="idx"
-					class="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-					<div class="sm:col-span-4">
-						<div class="flex items-center justify-between gap-1.5 mb-1">
-							<label class="block text-[11px] text-neutral-500">نام ویژگی</label>
-							<span
-								v-if="attr.slug.startsWith('pa_')"
-								class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-blue-500/10 text-blue-600 dark:text-blue-400">
-								ویژگی سراسری
-							</span>
+					class="p-3.5 sm:p-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 space-y-3 min-w-0">
+					<div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+						<div class="sm:col-span-4 space-y-1.5 min-w-0">
+							<div class="flex items-center justify-between gap-2">
+								<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+									نام ویژگی
+								</label>
+								<span
+									v-if="attr.slug.startsWith('pa_')"
+									class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 whitespace-nowrap">
+									ویژگی سراسری
+								</span>
+							</div>
+							<input
+								:value="attr.name"
+								:disabled="attr.slug.startsWith('pa_')"
+								@input="onAttrNameInput(idx, ($event.target as HTMLInputElement).value)"
+								type="text"
+								placeholder="مثلاً: سایز یا رنگ"
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 disabled:opacity-60 disabled:cursor-not-allowed transition" />
 						</div>
-						<input
-							:value="attr.name"
-							:disabled="attr.slug.startsWith('pa_')"
-							@input="onAttrNameInput(idx, ($event.target as HTMLInputElement).value)"
-							type="text"
-							placeholder="مثلاً: سایز یا رنگ"
-							class="w-full h-9 px-3 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none disabled:opacity-60 disabled:cursor-not-allowed" />
-					</div>
-					<div class="sm:col-span-7">
-						<label class="block text-[11px] text-neutral-500 mb-1">مقادیر (با ، جدا کنید)</label>
-						<input
-							:value="attr.optionsText"
-							@input="updateAttr(idx, { optionsText: ($event.target as HTMLInputElement).value })"
-							type="text"
-							placeholder="مثلاً: آبی، صورتی، طوسی"
-							class="w-full h-9 px-3 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none" />
-					</div>
-					<div class="sm:col-span-1 flex justify-end sm:pt-4">
-						<button
-							type="button"
-							@click="removeAttr(idx)"
-							class="p-2 text-red-500 hover:bg-red-500/10 rounded-xl transition"
-							title="حذف ویژگی">
-							<UIcon name="i-iconamoon-trash-light" size="16" />
-						</button>
+
+						<div class="sm:col-span-7 space-y-1.5 min-w-0">
+							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								مقادیر (با ، جدا کنید)
+							</label>
+							<input
+								:value="attr.optionsText"
+								@input="updateAttr(idx, { optionsText: ($event.target as HTMLInputElement).value })"
+								type="text"
+								placeholder="مثلاً: آبی، صورتی، طوسی"
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+						</div>
+
+						<div class="sm:col-span-1 flex justify-end">
+							<button
+								type="button"
+								@click="removeAttr(idx)"
+								aria-label="حذف ویژگی"
+								title="حذف ویژگی"
+								class="inline-flex items-center justify-center gap-1.5 w-full sm:w-10 min-h-[44px] sm:min-h-[40px] px-3 sm:px-0 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/15 transition">
+								<UIcon name="i-iconamoon-trash-light" size="16" aria-hidden="true" />
+								<span class="sm:hidden">حذف این ویژگی</span>
+							</button>
+						</div>
 					</div>
 				</div>
 			</div>
 
-			<div class="flex justify-end">
+			<!-- Prominent Generate CTA (visually separated from destructive icons) -->
+			<div class="pt-3 border-t border-neutral-100 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+				<p class="text-xs text-neutral-500 dark:text-neutral-400">
+					پس از تکمیل ویژگی‌ها، لیست تنوع‌ها را تولید یا همگام‌سازی کنید.
+				</p>
 				<button
 					type="button"
 					@click="generateVariations"
-					class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-black hover:brightness-110 transition">
-					<UIcon name="i-iconamoon-restart" size="15" />
+					class="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-5 py-2 rounded-xl text-sm font-semibold bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-neutral-950 hover:brightness-105 active:scale-[0.99] transition shrink-0 shadow-sm">
+					<UIcon name="i-iconamoon-restart" size="17" aria-hidden="true" />
 					<span>تولید / بروزرسانی لیست تنوع‌ها</span>
 				</button>
 			</div>
 		</div>
 
-		<!-- Bulk Actions & Variations List -->
-		<div v-if="variations.length" class="space-y-3 pt-4 border-t border-neutral-200/70 dark:border-neutral-800">
-			<div class="flex flex-wrap items-end justify-between gap-3">
-				<h4 class="text-sm font-bold">
-					۲. تنوع‌ها ({{ toPersianDigits(variations.length) }} مورد)
-				</h4>
-				<div class="flex flex-wrap items-center gap-2 bg-neutral-100 dark:bg-neutral-800/80 p-2 rounded-2xl">
+		<!-- Step 2: Bulk Actions & Variations Cards -->
+		<div v-if="variations.length" class="space-y-4 pt-5 border-t border-neutral-200/80 dark:border-neutral-800 min-w-0">
+			<div class="flex items-center justify-between gap-2">
+				<h3 class="text-sm font-bold text-neutral-900 dark:text-neutral-100 tabular-nums">
+					۲. لیست تنوع‌ها ({{ toPersianDigits(variations.length) }} مورد)
+				</h3>
+			</div>
+
+			<!-- Bulk Fill Toolbar -->
+			<div class="p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 space-y-2.5 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2.5 sm:items-center">
+				<div class="grid grid-cols-1 sm:grid-cols-2 sm:col-span-9 gap-2.5 min-w-0">
 					<input
 						v-model="bulkPriceToman"
 						type="text"
 						inputmode="numeric"
 						dir="ltr"
 						placeholder="قیمت گروهی (تومان)"
-						class="h-8 w-36 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+						aria-label="قیمت گروهی به تومان"
+						class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 					<input
 						v-model="bulkStockQty"
 						type="text"
 						inputmode="numeric"
 						dir="ltr"
-						placeholder="تعداد موجودی"
-						class="h-8 w-24 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
-					<button
-						type="button"
-						@click="applyBulkValues"
-						class="h-8 px-3 rounded-xl text-xs font-semibold bg-neutral-900 dark:bg-white text-white dark:text-black">
-						اعمال به همه
-					</button>
+						placeholder="تعداد موجودی گروهی"
+						aria-label="تعداد موجودی گروهی"
+						class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 				</div>
+				<button
+					type="button"
+					@click="applyBulkValues"
+					class="w-full sm:col-span-3 inline-flex items-center justify-center min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 hover:opacity-90 active:scale-[0.99] transition">
+					اعمال به همه
+				</button>
 			</div>
 
-			<div class="space-y-2.5">
-				<div
+			<!-- Structured Scannable Variation Cards -->
+			<div class="space-y-3">
+				<article
 					v-for="(v, idx) in variations"
 					:key="v.id ?? `${formatVariationLabel(v.attributes)}-${idx}`"
-					class="p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 space-y-3">
-					<div class="flex items-center justify-between gap-2">
-						<span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-							{{ formatVariationLabel(v.attributes) }}
-						</span>
+					class="p-4 rounded-2xl bg-neutral-50/80 dark:bg-neutral-800/50 border border-neutral-200/80 dark:border-neutral-700/70 space-y-3.5 min-w-0">
+					<!-- Card Header: Attribute Pill + Delete -->
+					<div class="flex items-center justify-between gap-2 pb-2.5 border-b border-neutral-200/70 dark:border-neutral-700/70 min-w-0">
+						<div class="flex flex-wrap items-center gap-1.5 min-w-0">
+							<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-xs font-bold break-words">
+								{{ formatVariationLabel(v.attributes) }}
+							</span>
+						</div>
+
 						<button
 							type="button"
 							@click="removeVariation(idx)"
-							class="text-xs text-red-500 hover:bg-red-500/10 px-2 py-1 rounded-lg transition">
-							حذف تنوع
+							class="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[36px] px-3 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 transition shrink-0">
+							<UIcon name="i-iconamoon-trash-light" size="15" aria-hidden="true" />
+							<span>حذف</span>
 						</button>
 					</div>
 
-					<div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-						<div>
-							<label class="block text-[11px] text-neutral-500 mb-1">قیمت عادی (تومان) *</label>
+					<!-- Responsive 2-Col / 3-Col Field Grid (never crushed) -->
+					<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+						<div class="space-y-1.5 min-w-0">
+							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								قیمت عادی (تومان) <span class="text-red-500">*</span>
+							</label>
 							<input
 								:value="v.regularPriceToman"
 								@input="updateVariation(idx, { regularPriceToman: ($event.target as HTMLInputElement).value })"
@@ -400,10 +435,13 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 								inputmode="numeric"
 								dir="ltr"
 								placeholder="مثلاً 350000"
-								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 						</div>
-						<div>
-							<label class="block text-[11px] text-neutral-500 mb-1">فروش ویژه (تومان)</label>
+
+						<div class="space-y-1.5 min-w-0">
+							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								فروش ویژه (تومان)
+							</label>
 							<input
 								:value="v.salePriceToman"
 								@input="updateVariation(idx, { salePriceToman: ($event.target as HTMLInputElement).value })"
@@ -411,31 +449,40 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 								inputmode="numeric"
 								dir="ltr"
 								placeholder="اختیاری"
-								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 						</div>
-						<div>
-							<label class="block text-[11px] text-neutral-500 mb-1">کد SKU تنوع</label>
+
+						<div class="space-y-1.5 min-w-0">
+							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								کد SKU تنوع
+							</label>
 							<input
 								:value="v.sku"
 								@input="updateVariation(idx, { sku: ($event.target as HTMLInputElement).value })"
 								type="text"
 								dir="ltr"
 								placeholder="اختیاری"
-								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 						</div>
-						<div>
-							<label class="block text-[11px] text-neutral-500 mb-1">وضعیت موجودی</label>
+
+						<div class="space-y-1.5 min-w-0">
+							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								وضعیت موجودی
+							</label>
 							<select
 								:value="v.stockStatus"
 								@change="onVariationStockStatusChange(idx, ($event.target as HTMLSelectElement).value as VariationStockStatus)"
-								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none">
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition">
 								<option value="instock">موجود</option>
 								<option value="outofstock">ناموجود</option>
 								<option value="onbackorder">پیش‌خرید</option>
 							</select>
 						</div>
-						<div>
-							<label class="block text-[11px] text-neutral-500 mb-1">تعداد انبار</label>
+
+						<div class="space-y-1.5 min-w-0">
+							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								تعداد انبار
+							</label>
 							<input
 								:value="v.stockQuantity"
 								@input="onVariationStockQuantityInput(idx, $event)"
@@ -443,10 +490,10 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 								inputmode="numeric"
 								dir="ltr"
 								placeholder="تعداد"
-								class="w-full h-9 px-2.5 rounded-xl text-xs bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 						</div>
 					</div>
-				</div>
+				</article>
 			</div>
 		</div>
 	</div>

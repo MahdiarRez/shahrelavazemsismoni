@@ -324,243 +324,338 @@ async function handleDelete() {
 </script>
 
 <template>
-	<form class="space-y-6" @submit.prevent="handleSubmit(false)">
-		<!-- Sticky Action Header -->
+	<form class="space-y-4 sm:space-y-6 pb-24 md:pb-0" @submit.prevent="handleSubmit(false)">
+		<!-- Currency Hint & Desktop Action Bar -->
 		<div
-			class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-4 shadow-sm">
-			<div class="flex items-center gap-3">
-				<NuxtLink
-					:to="localePath('/admin/products')"
-					class="w-9 h-9 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 flex items-center justify-center transition">
-					<UIcon name="i-iconamoon-arrow-right-2-bold" size="18" />
-				</NuxtLink>
-				<div>
-					<h1 class="text-lg sm:text-xl font-bold">
-						{{ isEdit ? "ویرایش محصول" : "افزودن محصول جدید" }}
-					</h1>
-					<p v-if="isRial" class="text-[11px] text-emerald-600 dark:text-emerald-400">
-						قیمت‌ها را به تومان وارد کنید (تبدیل خودکار به ریال هنگام ذخیره در ووکامرس)
-					</p>
-				</div>
+			:class="[
+				'bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-3.5 sm:px-5 sm:py-3.5 shadow-sm items-center justify-between gap-3',
+				isRial ? 'flex flex-col md:flex-row' : 'hidden md:flex',
+			]">
+			<div class="flex items-center gap-2 min-w-0 text-xs text-neutral-600 dark:text-neutral-300">
+				<span
+					v-if="isRial"
+					class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 text-[#1b8356] dark:text-[#40d195] font-medium leading-relaxed">
+					<UIcon name="i-iconamoon-shield-yes-duotone" size="16" class="shrink-0" aria-hidden="true" />
+					<span>قیمت‌ها را به تومان وارد کنید (تبدیل خودکار به ریال هنگام ذخیره در ووکامرس)</span>
+				</span>
+				<span v-else class="text-neutral-500 dark:text-neutral-400">
+					تغییرات پس از ذخیره بلافاصله در فروشگاه اعمال می‌شوند.
+				</span>
 			</div>
 
-			<div class="flex items-center gap-2">
-				<button
-					v-if="isEdit"
-					type="button"
-					@click="showDeleteConfirm = true"
-					class="px-3.5 py-2 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 transition">
-					حذف کالا
-				</button>
+			<!-- Desktop Actions (>= md) -->
+			<div class="hidden md:flex items-center gap-2 shrink-0">
+				<NuxtLink
+					:to="localePath('/admin/products')"
+					class="inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-200 border border-neutral-200/80 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition">
+					انصراف
+				</NuxtLink>
 				<button
 					type="submit"
 					:disabled="isSaving || isUploadingMedia"
-					class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-black hover:brightness-110 transition disabled:opacity-50">
-					<UIcon v-if="isSaving || isUploadingMedia" name="i-svg-spinners-90-ring-with-bg" size="18" />
-					<UIcon v-else name="i-iconamoon-check-bold" size="18" />
+					class="inline-flex items-center justify-center gap-2 min-h-[40px] px-5 py-2 rounded-xl text-sm font-semibold bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-neutral-950 hover:brightness-105 active:scale-[0.99] transition disabled:opacity-50">
+					<UIcon
+						v-if="isSaving || isUploadingMedia"
+						name="i-svg-spinners-90-ring-with-bg"
+						size="17"
+						aria-hidden="true" />
+					<UIcon v-else name="i-iconamoon-check-bold" size="17" aria-hidden="true" />
 					<span>{{ isUploadingMedia ? "در حال آپلود تصویر..." : isEdit ? "ذخیره تغییرات" : "انتشار محصول" }}</span>
 				</button>
 			</div>
 		</div>
 
-		<!-- Variation Deletion Confirmation Banner -->
+		<!-- Desktop Variation Deletion Confirmation Banner (>= md) -->
 		<div
 			v-if="pendingVariationDeleteCount > 0"
-			class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex flex-wrap items-center justify-between gap-3">
-			<span class="text-xs font-medium text-amber-800 dark:text-amber-200">
-				با ذخیره این فرم، {{ pendingVariationDeleteCount }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. آیا مطمئن هستید؟
-			</span>
-			<div class="flex items-center gap-2">
+			role="alert"
+			class="hidden md:flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25">
+			<div class="flex items-center gap-2.5 min-w-0 text-xs sm:text-sm font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+				<UIcon name="i-iconamoon-attention-circle-duotone" size="20" class="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+				<span>
+					با ذخیره این فرم، {{ pendingVariationDeleteCount }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. آیا مطمئن هستید؟
+				</span>
+			</div>
+			<div class="flex items-center gap-2 shrink-0">
 				<button
 					type="button"
 					:disabled="isSaving"
 					@click="handleSubmit(true)"
-					class="px-3.5 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold disabled:opacity-50">
-					بله، ذخیره و حذف تنوع‌ها
+					class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition disabled:opacity-50">
+					<UIcon v-if="isSaving" name="i-svg-spinners-90-ring-with-bg" size="14" aria-hidden="true" />
+					<span>بله، ذخیره و حذف تنوع‌ها</span>
 				</button>
 				<button
 					type="button"
 					:disabled="isSaving"
 					@click="pendingVariationDeleteCount = 0"
-					class="px-3.5 py-1.5 rounded-xl bg-neutral-200 dark:bg-neutral-800 text-xs font-medium disabled:opacity-50">
+					class="min-h-[40px] px-4 py-2 rounded-xl bg-neutral-200/80 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 text-xs font-semibold transition disabled:opacity-50">
 					انصراف
 				</button>
 			</div>
 		</div>
 
-		<!-- Delete Confirmation Banner -->
-		<div
-			v-if="showDeleteConfirm"
-			class="p-4 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 flex flex-wrap items-center justify-between gap-3">
-			<span class="text-xs font-medium text-red-700 dark:text-red-300">
-				آیا از انتقال این محصول به زباله‌دان ووکامرس مطمئن هستید؟
-			</span>
-			<div class="flex items-center gap-2">
-				<button
-					type="button"
-					:disabled="isDeleting"
-					@click="handleDelete"
-					class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-semibold disabled:opacity-50">
-					<UIcon v-if="isDeleting" name="i-svg-spinners-90-ring-with-bg" size="14" />
-					<span>بله، حذف شود</span>
-				</button>
-				<button
-					type="button"
-					:disabled="isDeleting"
-					@click="showDeleteConfirm = false"
-					class="px-3.5 py-1.5 rounded-xl bg-neutral-200 dark:bg-neutral-800 text-xs font-medium disabled:opacity-50">
-					انصراف
-				</button>
-			</div>
-		</div>
-
-		<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+		<!-- Two-Column Form Body -->
+		<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
 			<!-- Main Column -->
-			<div class="lg:col-span-8 space-y-6">
-				<!-- Basic Details -->
-				<div
-					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-5 space-y-4">
-					<h2 class="text-base font-bold">اطلاعات پایه</h2>
+			<div class="lg:col-span-8 space-y-4 sm:space-y-6 min-w-0">
+				<!-- Section 1: Basic Information -->
+				<section
+					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 min-w-0">
+					<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100">
+						اطلاعات پایه
+					</h2>
 
-					<div>
-						<label class="block text-xs font-semibold mb-1.5">
+					<div class="space-y-1.5">
+						<label
+							for="product-name-input"
+							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 							نام محصول <span class="text-red-500">*</span>
 						</label>
 						<input
+							id="product-name-input"
 							v-model="form.name"
 							type="text"
 							required
 							placeholder="مثلاً: کالسکه مسافرتی نوزاد مدل..."
-							class="w-full h-11 px-3.5 rounded-2xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none focus:border-[#23a26d]" />
+							class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 					</div>
 
 					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-						<div>
-							<label class="block text-xs font-semibold mb-1.5">کد کالا (SKU)</label>
+						<div class="space-y-1.5 min-w-0">
+							<label
+								for="product-sku-input"
+								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								کد کالا (SKU)
+							</label>
 							<input
+								id="product-sku-input"
 								v-model="form.sku"
 								type="text"
 								dir="ltr"
 								placeholder="اختیاری (تولید خودکار در صورت خالی بودن)"
-								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 						</div>
-						<div>
-							<label class="block text-xs font-semibold mb-1.5">نوع محصول</label>
+
+						<div class="space-y-1.5 min-w-0">
+							<label
+								for="product-type-select"
+								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								نوع محصول
+							</label>
 							<select
+								id="product-type-select"
 								v-model="form.type"
-								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition">
 								<option value="simple">محصول ساده (تک قیمت و موجودی)</option>
 								<option value="variable">محصول متغیر (دارای سایز / رنگ / مدل)</option>
 							</select>
 						</div>
 					</div>
 
-					<div>
-						<label class="block text-xs font-semibold mb-1.5">توضیح کوتاه</label>
+					<div class="space-y-1.5">
+						<label
+							for="product-short-desc"
+							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+							توضیح کوتاه
+						</label>
 						<textarea
+							id="product-short-desc"
 							v-model="form.shortDescription"
 							rows="2"
 							placeholder="خلاصه ویژگی‌های محصول..."
-							class="w-full p-3 rounded-2xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none resize-y" />
+							class="w-full min-h-[84px] p-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 resize-y transition" />
 					</div>
 
-					<div>
-						<label class="block text-xs font-semibold mb-1.5">توضیحات کامل</label>
+					<div class="space-y-1.5">
+						<label
+							for="product-full-desc"
+							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+							توضیحات کامل
+						</label>
 						<textarea
+							id="product-full-desc"
 							v-model="form.description"
 							rows="5"
 							placeholder="مشخصات کامل، جنس پارچه، ابعاد و راهنمای استفاده..."
-							class="w-full p-3 rounded-2xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none resize-y" />
+							class="w-full min-h-[132px] p-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 resize-y transition" />
 					</div>
-				</div>
+				</section>
 
-				<!-- Simple Pricing & Inventory -->
-				<div
+				<!-- Section 2A: Simple Pricing & Inventory -->
+				<section
 					v-if="form.type === 'simple'"
-					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-5 space-y-4">
-					<h2 class="text-base font-bold">قیمت و موجودی</h2>
+					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 min-w-0">
+					<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100">
+						قیمت و موجودی
+					</h2>
 
-					<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-						<div>
-							<label class="block text-xs font-semibold mb-1.5">قیمت عادی (تومان)</label>
+					<div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+						<div class="space-y-1.5 min-w-0">
+							<label
+								for="product-regular-price"
+								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								قیمت عادی (تومان)
+							</label>
 							<input
+								id="product-regular-price"
 								v-model="form.regularPriceToman"
 								type="text"
 								inputmode="numeric"
 								dir="ltr"
 								placeholder="مثلاً 1250000"
-								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
-							<p v-if="form.regularPriceToman" class="text-[11px] text-neutral-500 mt-1">
-								{{ formatToman(form.regularPriceToman) }} تومان
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+							<p v-if="form.regularPriceToman" class="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
+								<span dir="ltr" class="inline-block tabular-nums">{{ formatToman(form.regularPriceToman) }}</span>
+								<span class="mr-1">تومان</span>
 							</p>
 						</div>
-						<div>
-							<label class="block text-xs font-semibold mb-1.5">قیمت فروش ویژه (تومان)</label>
+
+						<div class="space-y-1.5 min-w-0">
+							<label
+								for="product-sale-price"
+								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								قیمت فروش ویژه (تومان)
+							</label>
 							<input
+								id="product-sale-price"
 								v-model="form.salePriceToman"
 								type="text"
 								inputmode="numeric"
 								dir="ltr"
 								placeholder="اختیاری"
-								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
-							<p v-if="form.salePriceToman" class="text-[11px] text-emerald-600 mt-1">
-								{{ formatToman(form.salePriceToman) }} تومان
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+							<p v-if="form.salePriceToman" class="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">
+								<span dir="ltr" class="inline-block tabular-nums">{{ formatToman(form.salePriceToman) }}</span>
+								<span class="mr-1">تومان</span>
 							</p>
 						</div>
 					</div>
 
-					<div class="pt-2 border-t border-neutral-100 dark:border-neutral-800 space-y-3">
-						<label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-							<input v-model="form.manageStock" type="checkbox" class="rounded" />
+					<div class="pt-3 border-t border-neutral-100 dark:border-neutral-800 space-y-3">
+						<label class="flex items-center gap-2.5 min-h-[44px] sm:min-h-[36px] text-xs sm:text-sm font-semibold text-neutral-800 dark:text-neutral-200 cursor-pointer select-none">
+							<input v-model="form.manageStock" type="checkbox" class="w-4 h-4 rounded shrink-0 accent-[#23a26d]" />
 							<span>مدیریت تعداد موجودی انبار</span>
 						</label>
 
-						<div v-if="form.manageStock" class="max-w-xs">
-							<label class="block text-xs font-semibold mb-1">تعداد موجود در انبار</label>
+						<div v-if="form.manageStock" class="sm:max-w-xs space-y-1.5">
+							<label
+								for="product-stock-qty"
+								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								تعداد موجود در انبار
+							</label>
 							<input
+								id="product-stock-qty"
 								v-model="form.stockQuantity"
 								type="text"
 								inputmode="numeric"
 								dir="ltr"
-								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none font-mono" />
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
 						</div>
-						<div v-else class="max-w-xs">
-							<label class="block text-xs font-semibold mb-1">وضعیت موجودی</label>
+						<div v-else class="sm:max-w-xs space-y-1.5">
+							<label
+								for="product-stock-status"
+								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+								وضعیت موجودی
+							</label>
 							<select
+								id="product-stock-status"
 								v-model="form.stockStatus"
-								class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
+								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition">
 								<option value="instock">موجود در انبار</option>
 								<option value="outofstock">ناموجود</option>
 								<option value="onbackorder">پیش‌خرید</option>
 							</select>
 						</div>
 					</div>
-				</div>
+				</section>
 
-				<!-- Variable Product Editor -->
-				<div
+				<!-- Section 2B: Variable Product Editor -->
+				<section
 					v-else
-					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-5">
-					<h2 class="text-base font-bold mb-4">تنوع‌های محصول</h2>
+					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
+					<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100 mb-4">
+						تنوع‌های محصول
+					</h2>
 					<AdminVariationsEditor
 						v-model:attributes="form.attributes"
 						v-model:variations="form.variations"
 						:global-attributes="meta.attributes" />
-				</div>
+				</section>
 			</div>
 
 			<!-- Sidebar Column -->
-			<div class="lg:col-span-4 space-y-6">
-				<!-- Status & Featured -->
-				<div
-					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-5 space-y-4">
-					<h2 class="text-base font-bold">انتشار</h2>
+			<div class="lg:col-span-4 space-y-4 sm:space-y-6 min-w-0">
+				<!-- Section 3: Images -->
+				<section
+					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
+					<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100 mb-4">
+						تصاویر محصول
+					</h2>
+					<AdminMediaUploader
+						v-model:main-image="form.mainImage"
+						v-model:gallery-images="form.galleryImages"
+						v-model:uploading="isUploadingMedia" />
+				</section>
 
-					<div>
-						<label class="block text-xs font-semibold mb-1.5">وضعیت</label>
+				<!-- Section 4: Categories -->
+				<section
+					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
+					<div class="flex items-center justify-between gap-2">
+						<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100">
+							دسته‌بندی‌ها
+						</h2>
+						<span
+							v-if="form.categoryIds.length"
+							class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-[#1b8356] dark:text-[#40d195] tabular-nums">
+							{{ form.categoryIds.length }} انتخاب
+						</span>
+					</div>
+
+					<input
+						v-model="categorySearch"
+						type="search"
+						placeholder="جستجوی دسته‌بندی..."
+						aria-label="جستجوی دسته‌بندی"
+						class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+
+					<div class="max-h-64 overflow-y-auto space-y-1 pl-1">
+						<label
+							v-for="cat in filteredCategories"
+							:key="cat.id"
+							class="flex items-center gap-2.5 min-h-[44px] sm:min-h-[36px] text-xs sm:text-sm py-1.5 px-2.5 rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-800/70 cursor-pointer select-none transition">
+							<input
+								type="checkbox"
+								:checked="form.categoryIds.includes(cat.id)"
+								@change="toggleCategory(cat.id)"
+								class="w-4 h-4 rounded shrink-0 accent-[#23a26d]" />
+							<span :class="['min-w-0 break-words', cat.parent > 0 ? 'pr-3 text-neutral-500 dark:text-neutral-400' : 'text-neutral-800 dark:text-neutral-200']">
+								{{ cat.parent > 0 ? "↳ " : "" }}{{ cat.name }}
+							</span>
+						</label>
+						<p v-if="!filteredCategories.length" class="text-xs text-neutral-400 py-3 text-center">
+							دسته‌بندی یافت نشد.
+						</p>
+					</div>
+				</section>
+
+				<!-- Section 5: Publishing -->
+				<section
+					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 min-w-0">
+					<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100">
+						انتشار
+					</h2>
+
+					<div class="space-y-1.5">
+						<label
+							for="product-status-select"
+							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+							وضعیت
+						</label>
 						<select
+							id="product-status-select"
 							v-model="form.status"
-							class="w-full h-10 px-3 rounded-xl text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none">
+							class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition">
 							<option value="publish">منتشر شده</option>
 							<option value="draft">پیش‌نویس</option>
 							<option value="pending">در انتظار بررسی</option>
@@ -568,50 +663,111 @@ async function handleDelete() {
 						</select>
 					</div>
 
-					<label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-						<input v-model="form.featured" type="checkbox" class="rounded" />
+					<label class="flex items-center gap-2.5 min-h-[44px] sm:min-h-[36px] text-xs sm:text-sm font-semibold text-neutral-800 dark:text-neutral-200 cursor-pointer select-none">
+						<input v-model="form.featured" type="checkbox" class="w-4 h-4 rounded shrink-0 accent-[#23a26d]" />
 						<span>نمایش در بخش محصولات ویژه (صفحه اصلی)</span>
 					</label>
-				</div>
+				</section>
 
-				<!-- Images -->
-				<div
-					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-5">
-					<h2 class="text-base font-bold mb-4">تصاویر محصول</h2>
-					<AdminMediaUploader
-						v-model:main-image="form.mainImage"
-						v-model:gallery-images="form.galleryImages"
-						v-model:uploading="isUploadingMedia" />
-				</div>
-
-				<!-- Categories -->
-				<div
-					class="bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-3xl p-5 space-y-3">
-					<h2 class="text-base font-bold">دسته‌بندی‌ها</h2>
-					<input
-						v-model="categorySearch"
-						type="text"
-						placeholder="جستجوی دسته‌بندی..."
-						class="w-full h-9 px-3 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 outline-none" />
-					<div class="max-h-60 overflow-y-auto space-y-1.5 pl-1">
-						<label
-							v-for="cat in filteredCategories"
-							:key="cat.id"
-							class="flex items-center gap-2 text-xs py-1 px-2 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer">
-							<input
-								type="checkbox"
-								:checked="form.categoryIds.includes(cat.id)"
-								@change="toggleCategory(cat.id)"
-								class="rounded" />
-							<span :class="{ 'pr-3 text-neutral-500': cat.parent > 0 }">
-								{{ cat.parent > 0 ? "↳ " : "" }}{{ cat.name }}
-							</span>
-						</label>
-						<p v-if="!filteredCategories.length" class="text-xs text-neutral-400 py-2">
-							دسته‌بندی یافت نشد.
+				<!-- Section 6: Danger Zone (Isolated Delete Confirmation) -->
+				<section
+					v-if="isEdit"
+					class="bg-white dark:bg-neutral-900 border border-red-500/25 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
+					<div class="space-y-1">
+						<h2 class="text-sm sm:text-base font-bold text-red-600 dark:text-red-400">
+							منطقه خطر — حذف محصول
+						</h2>
+						<p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+							با حذف محصول، کالا به زباله‌دان ووکامرس منتقل می‌شود و از فروشگاه پنهان خواهد شد.
 						</p>
 					</div>
+
+					<div
+						v-if="showDeleteConfirm"
+						role="alert"
+						class="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 space-y-3">
+						<p class="text-xs font-semibold text-red-700 dark:text-red-300 leading-5">
+							آیا از انتقال این محصول به زباله‌دان ووکامرس مطمئن هستید؟
+						</p>
+						<div class="flex items-center gap-2">
+							<button
+								type="button"
+								:disabled="isDeleting"
+								@click="handleDelete"
+								class="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition disabled:opacity-50">
+								<UIcon v-if="isDeleting" name="i-svg-spinners-90-ring-with-bg" size="15" aria-hidden="true" />
+								<span>بله، حذف شود</span>
+							</button>
+							<button
+								type="button"
+								:disabled="isDeleting"
+								@click="showDeleteConfirm = false"
+								class="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-xl bg-neutral-200/80 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 text-xs font-semibold transition disabled:opacity-50">
+								انصراف
+							</button>
+						</div>
+					</div>
+
+					<button
+						v-else
+						type="button"
+						@click="showDeleteConfirm = true"
+						class="w-full inline-flex items-center justify-center gap-2 min-h-[44px] sm:min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/15 transition">
+						<UIcon name="i-iconamoon-trash-light" size="17" aria-hidden="true" />
+						<span>انتقال محصول به زباله‌دان</span>
+					</button>
+				</section>
+			</div>
+		</div>
+
+		<!-- Mobile Sticky Save/Cancel Action Bar (md:hidden, z-20 above Bottom Tab Bar at z-30) -->
+		<div
+			class="md:hidden fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md border-t border-neutral-200/80 dark:border-neutral-800 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_16px_rgba(0,0,0,0.35)] px-4 py-2.5 space-y-2.5">
+			<!-- Mobile Variation Deletion Confirmation Banner -->
+			<div
+				v-if="pendingVariationDeleteCount > 0"
+				role="alert"
+				class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
+				<p class="text-xs font-semibold text-amber-800 dark:text-amber-200 leading-5">
+					با ذخیره این فرم، {{ pendingVariationDeleteCount }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. ادامه می‌دهید؟
+				</p>
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						:disabled="isSaving"
+						@click="handleSubmit(true)"
+						class="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition disabled:opacity-50">
+						<UIcon v-if="isSaving" name="i-svg-spinners-90-ring-with-bg" size="14" aria-hidden="true" />
+						<span>بله، ذخیره و حذف تنوع‌ها</span>
+					</button>
+					<button
+						type="button"
+						:disabled="isSaving"
+						@click="pendingVariationDeleteCount = 0"
+						class="min-h-[44px] px-3.5 py-2 rounded-xl bg-neutral-200/80 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 text-xs font-semibold transition disabled:opacity-50">
+						انصراف
+					</button>
 				</div>
+			</div>
+
+			<div class="flex items-center gap-2.5">
+				<NuxtLink
+					:to="localePath('/admin/products')"
+					class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 transition shrink-0">
+					انصراف
+				</NuxtLink>
+				<button
+					type="submit"
+					:disabled="isSaving || isUploadingMedia"
+					class="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-neutral-950 hover:brightness-105 active:scale-[0.99] transition disabled:opacity-50">
+					<UIcon
+						v-if="isSaving || isUploadingMedia"
+						name="i-svg-spinners-90-ring-with-bg"
+						size="17"
+						aria-hidden="true" />
+					<UIcon v-else name="i-iconamoon-check-bold" size="17" aria-hidden="true" />
+					<span>{{ isUploadingMedia ? "در حال آپلود تصویر..." : isEdit ? "ذخیره تغییرات" : "انتشار محصول" }}</span>
+				</button>
 			</div>
 		</div>
 	</form>
