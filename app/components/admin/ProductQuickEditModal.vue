@@ -11,6 +11,7 @@ import {
 	storePriceToTomanNumber,
 	tomanInputToStorePrice,
 } from "~~/shared/utils/adminCurrency";
+import AdminNumberInput from "./NumberInput.vue";
 
 const props = defineProps<{
 	product: AdminProduct | null;
@@ -191,14 +192,11 @@ async function handleSave() {
 								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								قیمت عادی (تومان)
 							</label>
-							<input
+							<AdminNumberInput
 								id="quick-edit-regular-price"
 								v-model="form.regularPriceToman"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
 								:disabled="isSaving"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition disabled:opacity-60" />
+								placeholder="مثلاً 1,250,000" />
 						</div>
 						<div class="space-y-1.5 min-w-0">
 							<label
@@ -206,15 +204,11 @@ async function handleSave() {
 								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								فروش ویژه (تومان)
 							</label>
-							<input
+							<AdminNumberInput
 								id="quick-edit-sale-price"
 								v-model="form.salePriceToman"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
-								placeholder="خالی = بدون تخفیف"
 								:disabled="isSaving"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition disabled:opacity-60" />
+								placeholder="خالی = بدون تخفیف" />
 						</div>
 					</div>
 
@@ -241,14 +235,11 @@ async function handleSave() {
 							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 							تعداد موجودی
 						</label>
-						<input
+						<AdminNumberInput
 							id="quick-edit-stock-qty"
 							v-model="form.stockQuantity"
-							type="text"
-							inputmode="numeric"
-							dir="ltr"
 							:disabled="isSaving"
-							class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition disabled:opacity-60" />
+							placeholder="مثلاً 10" />
 					</div>
 					<div v-else class="space-y-1.5">
 						<label

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { push } from "notivue";
 import type { AdminImage } from "~~/shared/types/admin";
+import { formatAdminNumber } from "~~/shared/utils/adminCurrency";
 
 const props = defineProps<{
 	mainImage: AdminImage | null;
@@ -134,7 +135,7 @@ async function onGalleryFilesChange(event: Event) {
 		push.success("تصاویر گالری آپلود شدند");
 	} else if (uploadedCount > 0 && failedNames.length > 0) {
 		push.warning(
-			`${uploadedCount} تصویر ذخیره شد؛ آپلود ${failedNames.length} فایل ناموفق بود`,
+			`${formatAdminNumber(uploadedCount)} تصویر ذخیره شد؛ آپلود ${formatAdminNumber(failedNames.length)} فایل ناموفق بود`,
 		);
 	}
 }

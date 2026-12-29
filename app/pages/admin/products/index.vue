@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { toPersianDigits } from "~~/shared/helpers";
 import type { AdminMetaResponse, AdminProduct } from "~~/shared/types/admin";
-import { storePriceToFormattedToman } from "~~/shared/utils/adminCurrency";
+import {
+	formatAdminNumber,
+	storePriceToFormattedToman,
+} from "~~/shared/utils/adminCurrency";
 
 definePageMeta({
 	layout: "admin",
@@ -149,7 +151,7 @@ function getProductPriceParts(p: AdminProduct): {
 					{{ $t("admin.products.title") }}
 				</h1>
 				<p class="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-0.5 tabular-nums">
-					{{ toPersianDigits(productsData?.total || 0) }} کالا ثبت شده است
+					{{ formatAdminNumber(productsData?.total || 0) }} کالا ثبت شده است
 				</p>
 			</div>
 
@@ -199,7 +201,7 @@ function getProductPriceParts(p: AdminProduct): {
 							v-for="cat in metaData?.categories || []"
 							:key="cat.id"
 							:value="cat.slug">
-							{{ cat.name }} ({{ toPersianDigits(cat.count) }})
+							{{ cat.name }} ({{ formatAdminNumber(cat.count) }})
 						</option>
 					</select>
 				</div>
@@ -414,7 +416,7 @@ function getProductPriceParts(p: AdminProduct): {
 								<span
 									v-if="prod.type === 'variable'"
 									class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 whitespace-nowrap tabular-nums leading-tight">
-									متغیر ({{ toPersianDigits(prod.variation_count || 0) }})
+									متغیر ({{ formatAdminNumber(prod.variation_count || 0) }})
 								</span>
 							</div>
 
@@ -459,7 +461,7 @@ function getProductPriceParts(p: AdminProduct): {
 								{{
 									prod.stock_status === "instock"
 										? prod.manage_stock && prod.stock_quantity !== null
-											? `موجود (${toPersianDigits(prod.stock_quantity)})`
+											? `موجود (${formatAdminNumber(prod.stock_quantity)})`
 											: "موجود"
 										: "ناموجود"
 								}}
@@ -534,7 +536,7 @@ function getProductPriceParts(p: AdminProduct): {
 											<span
 												v-if="prod.type === 'variable'"
 												class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 whitespace-nowrap tabular-nums">
-												متغیر ({{ toPersianDigits(prod.variation_count || 0) }})
+												متغیر ({{ formatAdminNumber(prod.variation_count || 0) }})
 											</span>
 										</div>
 										<div
@@ -576,7 +578,7 @@ function getProductPriceParts(p: AdminProduct): {
 										{{
 											prod.stock_status === "instock"
 												? prod.manage_stock && prod.stock_quantity !== null
-													? `موجود (${toPersianDigits(prod.stock_quantity)})`
+													? `موجود (${formatAdminNumber(prod.stock_quantity)})`
 													: "موجود"
 												: "ناموجود"
 										}}
@@ -628,7 +630,7 @@ function getProductPriceParts(p: AdminProduct): {
 					<span>قبلی</span>
 				</button>
 				<span class="text-xs sm:text-sm font-medium text-neutral-500 dark:text-neutral-400 px-2 whitespace-nowrap tabular-nums">
-					صفحه {{ toPersianDigits(page) }} از {{ toPersianDigits(productsData.total_pages) }}
+					صفحه {{ formatAdminNumber(page) }} از {{ formatAdminNumber(productsData.total_pages) }}
 				</span>
 				<button
 					type="button"

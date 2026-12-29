@@ -51,6 +51,49 @@ export function tomanInputToStorePrice(
 }
 
 /**
+ * Extracts clean English digits from a user-entered numeric string
+ * (converting Persian/Arabic digits and stripping thousand separators/non-digits).
+ */
+export function parseNumericInputDigits(raw: string | number | null | undefined): string {
+	if (raw === null || raw === undefined) return "";
+	return toEnglishDigits(String(raw)).replace(/\D/g, "");
+}
+
+/**
+ * Formats a numeric input string with ASCII thousand separators (e.g. "1250000" -> "1,250,000").
+ * Preserves leading zeros while typing so mid-string edits never jump or erase digits.
+ */
+export function formatNumericInput(raw: string | number | null | undefined): string {
+	const digits = parseNumericInputDigits(raw);
+	if (!digits) return "";
+	return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/**
+ * Formats any integer count/quantity for display in the admin panel with thousand separators
+ * and Persian digits by default (e.g. 1250 -> "۱,۲۵۰").
+ */
+export function formatAdminNumber(
+	value: number | string | null | undefined,
+	options: { persianDigits?: boolean } = {},
+): string {
+	if (value === null || value === undefined || value === "") return "۰";
+	const num =
+		typeof value === "number"
+			? Math.trunc(value)
+			: Number(toEnglishDigits(String(value)).replace(/[^\d.-]/g, ""));
+	if (!Number.isFinite(num)) return "۰";
+
+	const sign = num < 0 ? "-" : "";
+	const withCommas = Math.abs(Math.trunc(num))
+		.toString()
+		.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+	const formatted = `${sign}${withCommas}`;
+
+	return options.persianDigits === false ? formatted : toPersianDigits(formatted);
+}
+
+/**
  * Formats a Toman amount with thousand separators and Persian digits.
  */
 export function formatToman(

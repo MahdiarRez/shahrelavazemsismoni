@@ -2,12 +2,19 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
+	formatAdminNumber,
+	formatNumericInput,
 	formatToman,
 	getTomanToStoreFactor,
+	parseNumericInputDigits,
 	storePriceToFormattedToman,
 	storePriceToTomanNumber,
 	tomanInputToStorePrice,
 } from "../shared/utils/adminCurrency.ts";
+import {
+	parseDescriptionToList,
+	serializeDescriptionList,
+} from "../shared/utils/adminDescription.ts";
 import {
 	deriveSigningKey,
 	isHttpsProtoHeader,
@@ -75,6 +82,58 @@ describe("adminCurrency utilities", () => {
 		assert.equal(tomanInputToStorePrice("12.34.56", "IRR"), "");
 		assert.equal(tomanInputToStorePrice("abc", "IRR"), "");
 		assert.equal(formatToman(0), "۰");
+	});
+
+	it("formats admin counts and numeric inputs with thousand separators", () => {
+		assert.equal(formatAdminNumber(0), "۰");
+		assert.equal(formatAdminNumber(1250), "۱,۲۵۰");
+		assert.equal(formatAdminNumber(1250000), "۱,۲۵۰,۰۰۰");
+		assert.equal(formatAdminNumber(1250, { persianDigits: false }), "1,250");
+		assert.equal(formatAdminNumber("۱۲۵۰۰"), "۱۲,۵۰۰");
+		assert.equal(parseNumericInputDigits("۱,۲۵۰,۰۰۰"), "1250000");
+		assert.equal(formatNumericInput("1250000"), "1,250,000");
+		assert.equal(formatNumericInput("۱۲۵۰۰۰۰"), "1,250,000");
+		assert.equal(formatNumericInput("00000"), "00,000");
+		assert.equal(formatNumericInput("abc"), "");
+	});
+});
+
+describe("adminDescription <ul><li> list editor helpers", () => {
+	it("serializes bullet items into escaped <ul><li> HTML and omits blank rows", () => {
+		assert.equal(serializeDescriptionList(["", "   "]), "");
+		assert.equal(
+			serializeDescriptionList([
+				"جنس پارچه: کتان & پنبه",
+				"  ",
+				"وزن < 2 کیلوگرم",
+			]),
+			"<ul>\n<li>جنس پارچه: کتان &amp; پنبه</li>\n<li>وزن &lt; 2 کیلوگرم</li>\n</ul>",
+		);
+	});
+
+	it("parses clean <ul><li> HTML and plain text losslessly", () => {
+		const fromUl = parseDescriptionToList(
+			"<ul>\n<li>ویژگی اول &amp; دوم</li>\n<li>مناسب بدو تولد</li>\n</ul>",
+		);
+		assert.deepEqual(fromUl, {
+			items: ["ویژگی اول & دوم", "مناسب بدو تولد"],
+			isLossless: true,
+		});
+
+		const fromPlain = parseDescriptionToList("- مورد اول\n• مورد دوم\nمورد سوم");
+		assert.deepEqual(fromPlain, {
+			items: ["مورد اول", "مورد دوم", "مورد سوم"],
+			isLossless: true,
+		});
+
+		assert.deepEqual(parseDescriptionToList(""), { items: [], isLossless: true });
+	});
+
+	it("flags complex legacy HTML as non-lossless so raw HTML mode preserves it", () => {
+		const complex = "<h2>مشخصات</h2><p>توضیح <strong>مهم</strong></p><ul><li>مورد ۱</li></ul>";
+		const parsed = parseDescriptionToList(complex);
+		assert.equal(parsed.isLossless, false);
+		assert.deepEqual(parsed.items, ["مورد ۱"]);
 	});
 });
 

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { formatJalaliDate, toPersianDigits } from "~~/shared/helpers";
 import type { AdminDashboardResponse } from "~~/shared/types/admin";
-import { storePriceToFormattedToman } from "~~/shared/utils/adminCurrency";
+import {
+	formatAdminNumber,
+	storePriceToFormattedToman,
+} from "~~/shared/utils/adminCurrency";
 
 definePageMeta({
 	layout: "admin",
@@ -128,7 +131,7 @@ const currency = computed(() => data.value?.currency || "IRR");
 					<div class="mt-3">
 						<div class="text-xl sm:text-2xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums leading-tight">
 							<span dir="ltr" class="inline-block tabular-nums">
-								{{ toPersianDigits(data.kpis.processingOrders) }}
+								{{ formatAdminNumber(data.kpis.processingOrders) }}
 							</span>
 						</div>
 						<div class="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-blue-600 dark:text-blue-400 mt-1.5">
@@ -162,7 +165,7 @@ const currency = computed(() => data.value?.currency || "IRR");
 							</span>
 						</div>
 						<div class="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-1.5 tabular-nums">
-							{{ toPersianDigits(data.kpis.todayPaidCount) }} سفارش پرداخت‌شده
+							{{ formatAdminNumber(data.kpis.todayPaidCount) }} سفارش پرداخت‌شده
 						</div>
 					</div>
 				</div>
@@ -191,7 +194,7 @@ const currency = computed(() => data.value?.currency || "IRR");
 							</span>
 						</div>
 						<div class="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-1.5 tabular-nums">
-							{{ toPersianDigits(data.kpis.monthOrdersCount) }} سفارش موفق
+							{{ formatAdminNumber(data.kpis.monthOrdersCount) }} سفارش موفق
 						</div>
 					</div>
 				</div>
@@ -212,11 +215,11 @@ const currency = computed(() => data.value?.currency || "IRR");
 					<div class="mt-3">
 						<div class="text-xl sm:text-2xl font-bold text-neutral-900 dark:text-neutral-100 tabular-nums leading-tight">
 							<span dir="ltr" class="inline-block tabular-nums">
-								{{ toPersianDigits(data.kpis.publishedProducts) }}
+								{{ formatAdminNumber(data.kpis.publishedProducts) }}
 							</span>
 						</div>
 						<div class="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400 mt-1.5 tabular-nums">
-							<span>{{ toPersianDigits(data.kpis.outOfStockCount) }} ناموجود</span>
+							<span>{{ formatAdminNumber(data.kpis.outOfStockCount) }} ناموجود</span>
 							<UIcon name="i-iconamoon-arrow-left-2" size="14" class="shrink-0" aria-hidden="true" />
 						</div>
 					</div>
@@ -356,7 +359,7 @@ const currency = computed(() => data.value?.currency || "IRR");
 									{{
 										prod.stock_status === "outofstock"
 											? "ناموجود"
-											: `موجودی: ${toPersianDigits(prod.stock_quantity ?? 0)}`
+											: `موجودی: ${formatAdminNumber(prod.stock_quantity ?? 0)}`
 									}}
 								</span>
 								<UIcon

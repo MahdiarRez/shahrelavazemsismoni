@@ -3,7 +3,10 @@ import { useClipboard } from "@vueuse/core";
 import { push } from "notivue";
 import { formatJalaliDate, toPersianDigits } from "~~/shared/helpers";
 import type { AdminOrderDetail, UpdateOrderPayload } from "~~/shared/types/admin";
-import { storePriceToFormattedToman } from "~~/shared/utils/adminCurrency";
+import {
+	formatAdminNumber,
+	storePriceToFormattedToman,
+} from "~~/shared/utils/adminCurrency";
 import { ADMIN_ORDER_STATUS_OPTIONS } from "~~/shared/utils/adminOrderStatus";
 
 definePageMeta({
@@ -606,7 +609,7 @@ function printPackingSlip() {
 								اقلام سفارش
 							</h2>
 							<span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 tabular-nums">
-								{{ toPersianDigits(order.line_items.length) }} ردیف
+								{{ formatAdminNumber(order.line_items.length) }} ردیف
 							</span>
 						</div>
 
@@ -651,7 +654,7 @@ function printPackingSlip() {
 
 								<div class="flex items-center justify-between sm:flex-col sm:items-end gap-1 shrink-0 pt-1 sm:pt-0 pr-[4.25rem] sm:pr-0">
 									<div class="text-xs font-medium text-neutral-500 dark:text-neutral-400 tabular-nums">
-										{{ toPersianDigits(item.quantity) }} عدد
+										{{ formatAdminNumber(item.quantity) }} عدد
 									</div>
 									<div class="text-sm font-bold text-neutral-900 dark:text-neutral-100 tabular-nums whitespace-nowrap">
 										<span dir="ltr" class="inline-block tabular-nums">
@@ -857,7 +860,7 @@ function printPackingSlip() {
 								class="border-b border-neutral-300">
 								<td class="py-1.5">{{ item.name }}</td>
 								<td class="py-1.5 font-mono">{{ item.sku || "-" }}</td>
-								<td class="py-1.5">{{ toPersianDigits(item.quantity) }}</td>
+								<td class="py-1.5">{{ formatAdminNumber(item.quantity) }}</td>
 							</tr>
 						</tbody>
 					</table>

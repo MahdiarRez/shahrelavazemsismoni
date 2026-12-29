@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { push } from "notivue";
-import { toEnglishDigits, toPersianDigits } from "~~/shared/helpers";
+import { toEnglishDigits } from "~~/shared/helpers";
 import type { AdminGlobalAttribute } from "~~/shared/types/admin";
+import { formatAdminNumber } from "~~/shared/utils/adminCurrency";
+import AdminNumberInput from "./NumberInput.vue";
 import {
 	buildAttributeNamePatch,
 	buildVariationComboSignature,
@@ -192,7 +194,7 @@ function generateVariations() {
 	});
 
 	emit("update:variations", next);
-	push.success(`${toPersianDigits(next.length)} تنوع آماده ویرایش شد`);
+	push.success(`${formatAdminNumber(next.length)} تنوع آماده ویرایش شد`);
 }
 
 function updateVariation(index: number, patch: Partial<EditableVariation>) {
@@ -208,14 +210,8 @@ function onVariationStockStatusChange(index: number, nextStatus: VariationStockS
 	updateVariation(index, buildVariationStockStatusPatch(current, nextStatus));
 }
 
-function onVariationStockQuantityInput(index: number, event: Event) {
-	const input = event.target as HTMLInputElement;
-	const patch = buildVariationStockQuantityPatch(input.value);
-	const sanitized = patch.stockQuantity ?? "";
-	if (input.value !== sanitized) {
-		input.value = sanitized;
-	}
-	updateVariation(index, patch);
+function onVariationStockQuantityChange(index: number, nextDigits: string) {
+	updateVariation(index, buildVariationStockQuantityPatch(nextDigits));
 }
 
 function removeVariation(index: number) {
@@ -367,29 +363,23 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 		<div v-if="variations.length" class="space-y-4 pt-5 border-t border-neutral-200/80 dark:border-neutral-800 min-w-0">
 			<div class="flex items-center justify-between gap-2">
 				<h3 class="text-sm font-bold text-neutral-900 dark:text-neutral-100 tabular-nums">
-					۲. لیست تنوع‌ها ({{ toPersianDigits(variations.length) }} مورد)
+					۲. لیست تنوع‌ها ({{ formatAdminNumber(variations.length) }} مورد)
 				</h3>
 			</div>
 
 			<!-- Bulk Fill Toolbar -->
 			<div class="p-3.5 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200/80 dark:border-neutral-700/70 space-y-2.5 sm:space-y-0 sm:grid sm:grid-cols-12 sm:gap-2.5 sm:items-center">
 				<div class="grid grid-cols-1 sm:grid-cols-2 sm:col-span-9 gap-2.5 min-w-0">
-					<input
+					<AdminNumberInput
 						v-model="bulkPriceToman"
-						type="text"
-						inputmode="numeric"
-						dir="ltr"
+						surface="white"
 						placeholder="قیمت گروهی (تومان)"
-						aria-label="قیمت گروهی به تومان"
-						class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
-					<input
+						aria-label="قیمت گروهی به تومان" />
+					<AdminNumberInput
 						v-model="bulkStockQty"
-						type="text"
-						inputmode="numeric"
-						dir="ltr"
+						surface="white"
 						placeholder="تعداد موجودی گروهی"
-						aria-label="تعداد موجودی گروهی"
-						class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+						aria-label="تعداد موجودی گروهی" />
 				</div>
 				<button
 					type="button"
@@ -428,28 +418,22 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								قیمت عادی (تومان) <span class="text-red-500">*</span>
 							</label>
-							<input
-								:value="v.regularPriceToman"
-								@input="updateVariation(idx, { regularPriceToman: ($event.target as HTMLInputElement).value })"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
-								placeholder="مثلاً 350000"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+							<AdminNumberInput
+								:model-value="v.regularPriceToman"
+								surface="white"
+								placeholder="مثلاً 350,000"
+								@update:model-value="updateVariation(idx, { regularPriceToman: $event })" />
 						</div>
 
 						<div class="space-y-1.5 min-w-0">
 							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								فروش ویژه (تومان)
 							</label>
-							<input
-								:value="v.salePriceToman"
-								@input="updateVariation(idx, { salePriceToman: ($event.target as HTMLInputElement).value })"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
+							<AdminNumberInput
+								:model-value="v.salePriceToman"
+								surface="white"
 								placeholder="اختیاری"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+								@update:model-value="updateVariation(idx, { salePriceToman: $event })" />
 						</div>
 
 						<div class="space-y-1.5 min-w-0">
@@ -483,14 +467,11 @@ function formatVariationLabel(attrs: Record<string, string>): string {
 							<label class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								تعداد انبار
 							</label>
-							<input
-								:value="v.stockQuantity"
-								@input="onVariationStockQuantityInput(idx, $event)"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
+							<AdminNumberInput
+								:model-value="v.stockQuantity"
+								surface="white"
 								placeholder="تعداد"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+								@update:model-value="onVariationStockQuantityChange(idx, $event)" />
 						</div>
 					</div>
 				</article>

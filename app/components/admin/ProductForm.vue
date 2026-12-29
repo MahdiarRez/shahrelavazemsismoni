@@ -9,10 +9,13 @@ import type {
 	CreateProductPayload,
 } from "~~/shared/types/admin";
 import {
+	formatAdminNumber,
 	formatToman,
 	storePriceToTomanNumber,
 	tomanInputToStorePrice,
 } from "~~/shared/utils/adminCurrency";
+import AdminDescriptionListEditor from "./DescriptionListEditor.vue";
+import AdminNumberInput from "./NumberInput.vue";
 import type {
 	EditableAttribute,
 	EditableVariation,
@@ -373,7 +376,7 @@ async function handleDelete() {
 			<div class="flex items-center gap-2.5 min-w-0 text-xs sm:text-sm font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
 				<UIcon name="i-iconamoon-attention-circle-duotone" size="20" class="shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
 				<span>
-					با ذخیره این فرم، {{ pendingVariationDeleteCount }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. آیا مطمئن هستید؟
+					با ذخیره این فرم، {{ formatAdminNumber(pendingVariationDeleteCount) }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. آیا مطمئن هستید؟
 				</span>
 			</div>
 			<div class="flex items-center gap-2 shrink-0">
@@ -467,19 +470,9 @@ async function handleDelete() {
 							class="w-full min-h-[84px] p-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 resize-y transition" />
 					</div>
 
-					<div class="space-y-1.5">
-						<label
-							for="product-full-desc"
-							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-							توضیحات کامل
-						</label>
-						<textarea
-							id="product-full-desc"
-							v-model="form.description"
-							rows="5"
-							placeholder="مشخصات کامل، جنس پارچه، ابعاد و راهنمای استفاده..."
-							class="w-full min-h-[132px] p-3.5 rounded-xl text-base sm:text-sm bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 resize-y transition" />
-					</div>
+					<AdminDescriptionListEditor
+						id="product-full-desc"
+						v-model="form.description" />
 				</section>
 
 				<!-- Section 2A: Simple Pricing & Inventory -->
@@ -497,14 +490,10 @@ async function handleDelete() {
 								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								قیمت عادی (تومان)
 							</label>
-							<input
+							<AdminNumberInput
 								id="product-regular-price"
 								v-model="form.regularPriceToman"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
-								placeholder="مثلاً 1250000"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+								placeholder="مثلاً 1,250,000" />
 							<p v-if="form.regularPriceToman" class="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
 								<span dir="ltr" class="inline-block tabular-nums">{{ formatToman(form.regularPriceToman) }}</span>
 								<span class="mr-1">تومان</span>
@@ -517,14 +506,10 @@ async function handleDelete() {
 								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								قیمت فروش ویژه (تومان)
 							</label>
-							<input
+							<AdminNumberInput
 								id="product-sale-price"
 								v-model="form.salePriceToman"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
-								placeholder="اختیاری"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+								placeholder="اختیاری" />
 							<p v-if="form.salePriceToman" class="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">
 								<span dir="ltr" class="inline-block tabular-nums">{{ formatToman(form.salePriceToman) }}</span>
 								<span class="mr-1">تومان</span>
@@ -544,13 +529,10 @@ async function handleDelete() {
 								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 								تعداد موجود در انبار
 							</label>
-							<input
+							<AdminNumberInput
 								id="product-stock-qty"
 								v-model="form.stockQuantity"
-								type="text"
-								inputmode="numeric"
-								dir="ltr"
-								class="w-full min-h-[44px] h-11 sm:h-10 px-3.5 rounded-xl text-base sm:text-sm font-mono tabular-nums bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-neutral-100 outline-none focus:bg-white dark:focus:bg-neutral-900 focus:border-[#23a26d] dark:focus:border-[#40d195] focus:ring-2 focus:ring-[#23a26d]/15 transition" />
+								placeholder="مثلاً 10" />
 						</div>
 						<div v-else class="sm:max-w-xs space-y-1.5">
 							<label
@@ -608,7 +590,7 @@ async function handleDelete() {
 						<span
 							v-if="form.categoryIds.length"
 							class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-[#1b8356] dark:text-[#40d195] tabular-nums">
-							{{ form.categoryIds.length }} انتخاب
+							{{ formatAdminNumber(form.categoryIds.length) }} انتخاب
 						</span>
 					</div>
 
@@ -729,7 +711,7 @@ async function handleDelete() {
 				role="alert"
 				class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
 				<p class="text-xs font-semibold text-amber-800 dark:text-amber-200 leading-5">
-					با ذخیره این فرم، {{ pendingVariationDeleteCount }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. ادامه می‌دهید؟
+					با ذخیره این فرم، {{ formatAdminNumber(pendingVariationDeleteCount) }} تنوع قبلی به‌طور دائمی از ووکامرس حذف خواهد شد. ادامه می‌دهید؟
 				</p>
 				<div class="flex items-center gap-2">
 					<button
