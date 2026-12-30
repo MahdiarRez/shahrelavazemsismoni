@@ -1,5 +1,9 @@
 import { push } from "notivue";
 import { toEnglishDigits } from "~~/shared/helpers";
+import {
+	ZIBAL_MAX_AMOUNT_RIALS,
+	ZIBAL_MIN_AMOUNT_RIALS,
+} from "~~/shared/utils/payment";
 
 export const useCheckout = () => {
 	const { t } = useI18n();
@@ -43,7 +47,7 @@ export const useCheckout = () => {
 			return;
 		}
 
-		// Check BitPay gateway ceiling (40 Million Tomans = 400 Million Rials per transaction)
+		// Check Zibal / Shaparak gateway limits (100 Tomans min, 100 Million Tomans max)
 		const totalRials = cart.value.reduce((acc, item) => {
 			const node = item.variation?.node || item.product?.node;
 			if (!node) return acc;
@@ -52,15 +56,15 @@ export const useCheckout = () => {
 			);
 			return acc + p * (item.quantity ?? 1);
 		}, 0);
-		if (totalRials > 400000000) {
+		if (totalRials > ZIBAL_MAX_AMOUNT_RIALS) {
 			push.error(
-				"مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی درگاه بیت‌پی (۴۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.",
+				"مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی (۱۰۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.",
 			);
 			return;
 		}
-		if (totalRials > 0 && totalRials < 50000) {
+		if (totalRials > 0 && totalRials < ZIBAL_MIN_AMOUNT_RIALS) {
 			push.error(
-				"حداقل مبلغ سفارش برای پرداخت اینترنتی ۵,۰۰۰ تومان (۵۰,۰۰۰ ریال) است.",
+				"حداقل مبلغ سفارش برای پرداخت اینترنتی ۱۰۰ تومان (۱,۰۰۰ ریال) است.",
 			);
 			return;
 		}

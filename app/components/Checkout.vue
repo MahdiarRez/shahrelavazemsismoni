@@ -5,6 +5,7 @@ import {
 	convertMinPriceRangeToToman,
 	toPersianDigits,
 } from "~~/shared/helpers";
+import { ZIBAL_MAX_AMOUNT_RIALS } from "~~/shared/utils/payment";
 
 const { checkoutStatus, handleCheckout, billing, fieldError } = useCheckout();
 const { cart, isCartUpdating } = useCart();
@@ -50,7 +51,7 @@ const totalRials = computed(() => {
 	}, 0);
 });
 
-const isOverBankLimit = computed(() => totalRials.value > 400000000);
+const isOverBankLimit = computed(() => totalRials.value > ZIBAL_MAX_AMOUNT_RIALS);
 
 const cartTotal = computed(() => {
 	return totalRials.value > 0
@@ -386,7 +387,7 @@ const postcodeInput = computed({
 					size="18"
 					class="flex-shrink-0 mt-0.5 text-red-500" />
 				<span class="leading-5">
-					مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی درگاه بیت‌پی (۴۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.
+					مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی (۱۰۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.
 				</span>
 			</div>
 

@@ -1854,6 +1854,7 @@ function headless_admin_serialize_order_detail(WC_Order $order): array {
         'payment_method'       => $order->get_payment_method(),
         'payment_method_title' => $order->get_payment_method_title(),
         'transaction_id'       => $order->get_transaction_id() ?: null,
+        'zibal_track_id'       => (string) $order->get_meta('_zibal_track_id'),
         'bitpay_id_get'        => (string) $order->get_meta('_bitpay_id_get'),
         'post_tracking_code'   => (string) $order->get_meta('_post_tracking_code'),
         'customer_note'        => $order->get_customer_note(),

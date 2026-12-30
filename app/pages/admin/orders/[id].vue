@@ -734,6 +734,12 @@ function printPackingSlip() {
 									{{ order.transaction_id || "—" }}
 								</span>
 							</div>
+							<div v-if="order.zibal_track_id" class="flex items-start justify-between gap-3">
+								<span class="text-neutral-500 dark:text-neutral-400 shrink-0">شناسه زیبال (trackId)</span>
+								<span dir="ltr" class="font-mono text-neutral-700 dark:text-neutral-300 tabular-nums break-all text-left">
+									{{ order.zibal_track_id }}
+								</span>
+							</div>
 							<div v-if="order.bitpay_id_get" class="flex items-start justify-between gap-3">
 								<span class="text-neutral-500 dark:text-neutral-400 shrink-0">شناسه بیت‌پی (id_get)</span>
 								<span dir="ltr" class="font-mono text-neutral-700 dark:text-neutral-300 tabular-nums break-all text-left">

@@ -198,6 +198,7 @@ export interface AdminOrderDetail {
 	payment_method: string;
 	payment_method_title: string;
 	transaction_id: string | null;
+	zibal_track_id?: string;
 	bitpay_id_get: string;
 	post_tracking_code: string;
 	customer_note: string;
