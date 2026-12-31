@@ -235,11 +235,37 @@ async function handleSave() {
 							class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
 							تعداد موجودی
 						</label>
-						<AdminNumberInput
-							id="quick-edit-stock-qty"
-							v-model="form.stockQuantity"
-							:disabled="isSaving"
-							placeholder="مثلاً 10" />
+						<div class="flex items-center gap-2">
+							<button
+								type="button"
+								aria-label="کاهش یک عدد از موجودی"
+								:disabled="isSaving || Number(form.stockQuantity || 0) <= 0"
+								@click="form.stockQuantity = String(Math.max(0, Number(form.stockQuantity || 0) - 1))"
+								class="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-100 flex items-center justify-center transition disabled:opacity-40 shrink-0">
+								<UIcon name="i-iconamoon-sign-minus-bold" size="16" aria-hidden="true" />
+							</button>
+							<div class="flex-1 min-w-0">
+								<AdminNumberInput
+									id="quick-edit-stock-qty"
+									v-model="form.stockQuantity"
+									aria-describedby="quick-edit-stock-hint"
+									:disabled="isSaving"
+									placeholder="مثلاً 10" />
+							</div>
+							<button
+								type="button"
+								aria-label="افزایش یک عدد به موجودی"
+								:disabled="isSaving"
+								@click="form.stockQuantity = String(Math.max(0, Number(form.stockQuantity || 0)) + 1)"
+								class="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] rounded-xl bg-neutral-100 hover:bg-neutral-200/80 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-100 flex items-center justify-center transition disabled:opacity-40 shrink-0">
+								<UIcon name="i-iconamoon-sign-plus-bold" size="16" aria-hidden="true" />
+							</button>
+						</div>
+						<p
+							id="quick-edit-stock-hint"
+							class="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+							موجودی کمتر از ۱۰ عدد در سایت نمایش داده می‌شود؛ عدد ۰ کالا را خودکار ناموجود می‌کند.
+						</p>
 					</div>
 					<div v-else class="space-y-1.5">
 						<label

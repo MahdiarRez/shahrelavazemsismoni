@@ -4,6 +4,7 @@ import {
 	formatAdminNumber,
 	storePriceToFormattedToman,
 } from "~~/shared/utils/adminCurrency";
+import { getAdminProductStockSummary } from "~~/shared/utils/stock";
 
 definePageMeta({
 	layout: "admin",
@@ -97,8 +98,12 @@ function resetQuickChips() {
 	status.value = "any";
 }
 
-function toggleStockFilter(next: "instock" | "outofstock") {
+function toggleStockFilter(next: "instock" | "lowstock" | "outofstock") {
 	stockStatus.value = stockStatus.value === next ? "" : next;
+}
+
+function getStockBadge(prod: AdminProduct) {
+	return getAdminProductStockSummary(prod, formatAdminNumber);
 }
 
 function toggleStatusFilter(next: "publish" | "draft") {
@@ -241,6 +246,23 @@ function getProductPriceParts(p: AdminProduct): {
 							:class="stockStatus === 'instock' ? 'bg-white dark:bg-neutral-950' : 'bg-emerald-500'"
 							aria-hidden="true" />
 						<span>موجود</span>
+					</button>
+
+					<button
+						type="button"
+						:aria-pressed="stockStatus === 'lowstock'"
+						@click="toggleStockFilter('lowstock')"
+						:class="[
+							'inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition',
+							stockStatus === 'lowstock'
+								? 'bg-[#23a26d] dark:bg-[#40d195] text-white dark:text-neutral-950 border-transparent shadow-sm'
+								: 'bg-white dark:bg-neutral-900 border-neutral-200/80 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100/80 dark:hover:bg-neutral-800',
+						]">
+						<span
+							class="w-1.5 h-1.5 rounded-full shrink-0"
+							:class="stockStatus === 'lowstock' ? 'bg-white dark:bg-neutral-950' : 'bg-amber-500'"
+							aria-hidden="true" />
+						<span>کم‌موجود (&lt; ۱۰)</span>
 					</button>
 
 					<button
@@ -449,23 +471,23 @@ function getProductPriceParts(p: AdminProduct): {
 						<span
 							:class="[
 								'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 tabular-nums leading-none',
-								prod.stock_status === 'instock'
+								getStockBadge(prod).tone === 'instock'
 									? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
-									: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20',
+									: getStockBadge(prod).tone === 'lowstock'
+										? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25'
+										: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20',
 							]">
 							<span
 								class="w-1.5 h-1.5 rounded-full shrink-0"
-								:class="prod.stock_status === 'instock' ? 'bg-emerald-500' : 'bg-red-500'"
+								:class="
+									getStockBadge(prod).tone === 'instock'
+										? 'bg-emerald-500'
+										: getStockBadge(prod).tone === 'lowstock'
+											? 'bg-amber-500'
+											: 'bg-red-500'
+								"
 								aria-hidden="true" />
-							<span>
-								{{
-									prod.stock_status === "instock"
-										? prod.manage_stock && prod.stock_quantity !== null
-											? `موجود (${formatAdminNumber(prod.stock_quantity)})`
-											: "موجود"
-										: "ناموجود"
-								}}
-							</span>
+							<span>{{ getStockBadge(prod).label }}</span>
 						</span>
 					</div>
 
@@ -566,23 +588,23 @@ function getProductPriceParts(p: AdminProduct): {
 								<span
 									:class="[
 										'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border tabular-nums leading-none',
-										prod.stock_status === 'instock'
+										getStockBadge(prod).tone === 'instock'
 											? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
-											: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20',
+											: getStockBadge(prod).tone === 'lowstock'
+												? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25'
+												: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20',
 									]">
 									<span
 										class="w-1.5 h-1.5 rounded-full shrink-0"
-										:class="prod.stock_status === 'instock' ? 'bg-emerald-500' : 'bg-red-500'"
+										:class="
+											getStockBadge(prod).tone === 'instock'
+												? 'bg-emerald-500'
+												: getStockBadge(prod).tone === 'lowstock'
+													? 'bg-amber-500'
+													: 'bg-red-500'
+										"
 										aria-hidden="true" />
-									<span>
-										{{
-											prod.stock_status === "instock"
-												? prod.manage_stock && prod.stock_quantity !== null
-													? `موجود (${formatAdminNumber(prod.stock_quantity)})`
-													: "موجود"
-												: "ناموجود"
-										}}
-									</span>
+									<span>{{ getStockBadge(prod).label }}</span>
 								</span>
 							</td>
 							<td class="py-3 px-4 whitespace-nowrap">

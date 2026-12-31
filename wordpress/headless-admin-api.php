@@ -433,7 +433,39 @@ function headless_admin_get_dashboard() {
         'stock_status' => 'outofstock',
     ]);
     $out_of_stock_total  = (int) ($out_of_stock_res->total ?? 0);
-    $low_stock_threshold = (int) get_option('woocommerce_notify_low_stock_amount', 2);
+    // Align admin low-stock warning with storefront low-stock visibility (< 10 units)
+    $low_stock_threshold = 9;
+    $lookup_table        = $wpdb->prefix . 'wc_product_meta_lookup';
+
+    $low_stock_parent_ids = array_values(array_filter(array_map('absint', (array) $wpdb->get_col(
+        $wpdb->prepare(
+            "SELECT
+                CASE
+                    WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
+                    ELSE p.ID
+                END AS parent_id
+             FROM {$lookup_table} l
+             INNER JOIN {$wpdb->posts} p ON p.ID = l.product_id
+             INNER JOIN {$wpdb->posts} parent ON parent.ID = (
+                CASE
+                    WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
+                    ELSE p.ID
+                END
+             )
+             WHERE l.stock_status = 'instock'
+               AND l.stock_quantity IS NOT NULL
+               AND l.stock_quantity > 0
+               AND l.stock_quantity <= %d
+               AND p.post_type IN ('product', 'product_variation')
+               AND p.post_status IN ('publish', 'private')
+               AND parent.post_type = 'product'
+               AND parent.post_status IN ('publish', 'private')
+             GROUP BY parent_id
+             ORDER BY MIN(l.stock_quantity) ASC, MAX(parent.post_modified_gmt) DESC",
+            $low_stock_threshold
+        )
+    ))));
+    $low_stock_total = count($low_stock_parent_ids);
 
     $attention_products = [];
     $seen_ids = [];
@@ -444,37 +476,7 @@ function headless_admin_get_dashboard() {
         }
     }
 
-    if (count($attention_products) < 8) {
-        $lookup_table = $wpdb->prefix . 'wc_product_meta_lookup';
-        $low_stock_parent_ids = array_values(array_filter(array_map('absint', (array) $wpdb->get_col(
-            $wpdb->prepare(
-                "SELECT
-                    CASE
-                        WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
-                        ELSE p.ID
-                    END AS parent_id
-                 FROM {$lookup_table} l
-                 INNER JOIN {$wpdb->posts} p ON p.ID = l.product_id
-                 INNER JOIN {$wpdb->posts} parent ON parent.ID = (
-                    CASE
-                        WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
-                        ELSE p.ID
-                    END
-                 )
-                 WHERE l.stock_status = 'instock'
-                   AND l.stock_quantity IS NOT NULL
-                   AND l.stock_quantity <= %d
-                   AND p.post_type IN ('product', 'product_variation')
-                   AND p.post_status IN ('publish', 'private')
-                   AND parent.post_type = 'product'
-                   AND parent.post_status IN ('publish', 'private')
-                 GROUP BY parent_id
-                 ORDER BY MIN(l.stock_quantity) ASC, MAX(parent.post_modified_gmt) DESC
-                 LIMIT 20",
-                $low_stock_threshold
-            )
-        ))));
-
+    if (count($attention_products) < 8 && !empty($low_stock_parent_ids)) {
         $remaining_ids = [];
         foreach ($low_stock_parent_ids as $pid) {
             if (!isset($seen_ids[$pid])) {
@@ -519,6 +521,7 @@ function headless_admin_get_dashboard() {
             'publishedProducts'  => $published_products,
             'draftProducts'      => $draft_products,
             'outOfStockCount'    => $out_of_stock_total,
+            'lowStockCount'      => $low_stock_total,
         ],
         'recentOrders'      => $recent_orders,
         'attentionProducts' => array_slice($attention_products, 0, 8),
@@ -680,6 +683,8 @@ function headless_admin_upload_media(WP_REST_Request $request) {
  * List products with search, category, stock, status, and type filters.
  */
 function headless_admin_list_products(WP_REST_Request $request) {
+    global $wpdb;
+
     $page         = max(1, absint($request->get_param('page') ?: 1));
     $per_page     = min(50, max(1, absint($request->get_param('per_page') ?: 20)));
     $search       = sanitize_text_field(trim((string) ($request->get_param('search') ?? '')));
@@ -711,7 +716,48 @@ function headless_admin_list_products(WP_REST_Request $request) {
         }
     }
 
-    if (in_array($stock_status, ['instock', 'outofstock', 'onbackorder'], true)) {
+    $low_stock_ids = null;
+    if ($stock_status === 'lowstock') {
+        $lookup_table  = $wpdb->prefix . 'wc_product_meta_lookup';
+        $low_stock_ids = array_values(array_filter(array_map('absint', (array) $wpdb->get_col(
+            "SELECT
+                CASE
+                    WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
+                    ELSE p.ID
+                END AS parent_id
+             FROM {$lookup_table} l
+             INNER JOIN {$wpdb->posts} p ON p.ID = l.product_id
+             INNER JOIN {$wpdb->posts} parent ON parent.ID = (
+                CASE
+                    WHEN p.post_type = 'product_variation' AND p.post_parent > 0 THEN p.post_parent
+                    ELSE p.ID
+                END
+             )
+             WHERE l.stock_status = 'instock'
+               AND l.stock_quantity IS NOT NULL
+               AND l.stock_quantity > 0
+               AND l.stock_quantity < 10
+               AND p.post_type IN ('product', 'product_variation')
+               AND p.post_status IN ('publish', 'draft', 'pending', 'private')
+               AND parent.post_type = 'product'
+               AND parent.post_status IN ('publish', 'draft', 'pending', 'private')
+             GROUP BY parent_id
+             ORDER BY MIN(l.stock_quantity) ASC"
+        ))));
+
+        if (empty($low_stock_ids)) {
+            $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+            return new WP_REST_Response([
+                'items'       => [],
+                'total'       => 0,
+                'total_pages' => 1,
+                'page'        => $page,
+                'per_page'    => $per_page,
+                'currency'    => $currency,
+            ], 200);
+        }
+        $args['include'] = $low_stock_ids;
+    } elseif (in_array($stock_status, ['instock', 'outofstock', 'onbackorder'], true)) {
         $args['stock_status'] = $stock_status;
     }
 
@@ -727,7 +773,23 @@ function headless_admin_list_products(WP_REST_Request $request) {
             if ($sku_product && $sku_product->is_type('variation') && $sku_product->get_parent_id()) {
                 $sku_product_id = $sku_product->get_parent_id();
             }
-            $args['include'] = [$sku_product_id];
+            if (is_array($low_stock_ids)) {
+                $intersect = array_values(array_intersect($low_stock_ids, [$sku_product_id]));
+                if (empty($intersect)) {
+                    $currency = function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : 'IRR';
+                    return new WP_REST_Response([
+                        'items'       => [],
+                        'total'       => 0,
+                        'total_pages' => 1,
+                        'page'        => $page,
+                        'per_page'    => $per_page,
+                        'currency'    => $currency,
+                    ], 200);
+                }
+                $args['include'] = $intersect;
+            } else {
+                $args['include'] = [$sku_product_id];
+            }
         } else {
             $args['s'] = $search;
         }
@@ -1410,6 +1472,53 @@ function headless_admin_serialize_product(WC_Product $product, bool $with_detail
         $data['variation_count'] = count($child_ids);
         $data['min_price'] = $product->get_variation_price('min', false);
         $data['max_price'] = $product->get_variation_price('max', false);
+
+        $parent_manages = (bool) $product->managing_stock();
+        $total_stock = 0;
+        $has_managed = $parent_manages;
+        $min_var_stock = null;
+        $low_var_count = 0;
+        $oos_var_count = 0;
+
+        if ($parent_manages) {
+            $parent_qty = max(0, intval($product->get_stock_quantity()));
+            $total_stock = $parent_qty;
+            $min_var_stock = $parent_qty;
+            if ($parent_qty > 0 && $parent_qty < 10) {
+                $low_var_count = 1;
+            } elseif ($parent_qty <= 0) {
+                $oos_var_count = count($child_ids);
+            }
+        } else {
+            foreach ($child_ids as $vid) {
+                $v = wc_get_product($vid);
+                if (!$v || !($v instanceof WC_Product_Variation)) {
+                    continue;
+                }
+                $v_status = $v->get_stock_status();
+                if ($v->managing_stock()) {
+                    $has_managed = true;
+                    $v_qty = max(0, intval($v->get_stock_quantity()));
+                    $total_stock += $v_qty;
+                    if ($min_var_stock === null || $v_qty < $min_var_stock) {
+                        $min_var_stock = $v_qty;
+                    }
+                    if ($v_status === 'outofstock' || $v_qty <= 0) {
+                        $oos_var_count++;
+                    } elseif ($v_qty < 10) {
+                        $low_var_count++;
+                    }
+                } elseif ($v_status === 'outofstock') {
+                    $oos_var_count++;
+                }
+            }
+        }
+
+        $data['has_managed_stock']           = $has_managed;
+        $data['total_stock_quantity']        = $has_managed ? $total_stock : null;
+        $data['min_variation_stock']         = $min_var_stock;
+        $data['low_stock_variation_count']   = $low_var_count;
+        $data['out_of_stock_variation_count'] = $oos_var_count;
     }
 
     if ($with_details) {

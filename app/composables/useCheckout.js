@@ -4,10 +4,11 @@ import {
 	ZIBAL_MAX_AMOUNT_RIALS,
 	ZIBAL_MIN_AMOUNT_RIALS,
 } from "~~/shared/utils/payment";
+import { getCartItemStockState } from "~~/shared/utils/stock";
 
 export const useCheckout = () => {
 	const { t } = useI18n();
-	const { cart, isCartUpdating, flushAllPendingUpdates } = useCart();
+	const { cart, isCartUpdating, flushAllPendingUpdates, syncCart } = useCart();
 
 	// Populated on the /payment/success page once WooCommerce confirms payment.
 	const order = useState("order", () => null);
@@ -44,6 +45,19 @@ export const useCheckout = () => {
 
 		if (!cart.value || !cart.value.length) {
 			push.error(t("cart.empty") || "سبد خرید شما خالی است.");
+			return;
+		}
+
+		// Prevent checkout if any cart item is out of stock or exceeds available quantity
+		const stockConflict = cart.value.find((item) => {
+			const state = getCartItemStockState(item);
+			return state.isOutOfStock || state.exceedsStock;
+		});
+		if (stockConflict) {
+			push.error(
+				t("cart.stock_issue_checkout_blocked") ||
+					"موجودی یک یا چند کالا در سبد خرید شما تغییر کرده یا به اتمام رسیده است. لطفاً پیش از پرداخت، سبد خرید را اصلاح کنید.",
+			);
 			return;
 		}
 
@@ -153,6 +167,11 @@ export const useCheckout = () => {
 		} catch (err) {
 			console.error("Checkout failed", err);
 			checkoutStatus.value = "idle";
+
+			const errCode = err?.data?.data?.code;
+			if (errCode === "out_of_stock" || errCode === "insufficient_stock") {
+				await syncCart({ force: true });
+			}
 
 			if (err?.data?.data?.field) {
 				fieldError.value = {

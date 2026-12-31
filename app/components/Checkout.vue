@@ -6,9 +6,17 @@ import {
 	toPersianDigits,
 } from "~~/shared/helpers";
 import { ZIBAL_MAX_AMOUNT_RIALS } from "~~/shared/utils/payment";
+import { getCartItemStockState } from "~~/shared/utils/stock";
 
 const { checkoutStatus, handleCheckout, billing, fieldError } = useCheckout();
 const { cart, isCartUpdating } = useCart();
+
+const hasStockIssue = computed(() =>
+	cart.value.some((item) => {
+		const state = getCartItemStockState(item);
+		return state.isOutOfStock || state.exceedsStock;
+	}),
+);
 
 const selectedProvince = computed(() =>
 	IRAN_PROVINCES.find((p) => p.name === billing.state),
@@ -378,6 +386,21 @@ const postcodeInput = computed({
 				</div>
 			</div>
 
+			<!-- Stock Issue Alert -->
+			<div
+				v-if="hasStockIssue"
+				role="alert"
+				class="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-2xl text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
+				<UIcon
+					name="i-iconamoon-alert-circle-duotone"
+					size="18"
+					class="flex-shrink-0 mt-0.5 text-red-500"
+					aria-hidden="true" />
+				<span class="leading-5">
+					{{ $t("cart.stock_issue_checkout_blocked") }}
+				</span>
+			</div>
+
 			<!-- Bank Ceiling Alert -->
 			<div
 				v-if="isOverBankLimit"
@@ -398,7 +421,8 @@ const postcodeInput = computed({
 					checkoutStatus !== 'idle' ||
 					isCartUpdating ||
 					!cart.length ||
-					isOverBankLimit
+					isOverBankLimit ||
+					hasStockIssue
 				"
 				class="pay-button-bezel w-full h-12 sm:h-13 mt-1 rounded-2xl relative font-semibold text-white dark:text-black text-sm sm:text-base flex justify-center items-center cursor-pointer disabled:cursor-not-allowed disabled:opacity-60">
 				<Transition name="slide-up">

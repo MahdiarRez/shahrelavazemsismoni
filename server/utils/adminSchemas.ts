@@ -236,7 +236,7 @@ export const listProductsQuerySchema = z.object({
 	search: querySingleString(200),
 	category: querySingleString(100),
 	status: queryOptionalEnum(["any", "publish", "draft", "pending", "private"]),
-	stock_status: queryOptionalEnum(["instock", "outofstock", "onbackorder"]),
+	stock_status: queryOptionalEnum(["instock", "lowstock", "outofstock", "onbackorder"]),
 	type: queryOptionalEnum(["simple", "variable"]),
 });
 

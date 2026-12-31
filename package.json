@@ -14,7 +14,7 @@
 		"preview": "nuxt preview",
 		"postinstall": "nuxt prepare",
 		"typecheck": "nuxt typecheck",
-		"test": "node --import ./tests/alias-loader.mjs --experimental-strip-types --test tests/admin.test.ts tests/payment.test.ts"
+		"test": "node --import ./tests/alias-loader.mjs --experimental-strip-types --test tests/admin.test.ts tests/payment.test.ts tests/stock.test.ts"
 	},
 	"dependencies": {
 		"@nuxt/image": "^1.11.0",

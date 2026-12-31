@@ -35,6 +35,14 @@ const PRODUCT_DETAIL_FIELDS = `
 					name
 					regularPrice
 					salePrice
+					stockStatus
+					stockQuantity
+					variations(first: 100) {
+						nodes {
+							stockStatus
+							stockQuantity
+						}
+					}
 					image {
 						sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 					}
@@ -50,6 +58,8 @@ const PRODUCT_DETAIL_FIELDS = `
 					name
 					regularPrice
 					salePrice
+					stockStatus
+					stockQuantity
 					image {
 						sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 					}
@@ -68,6 +78,8 @@ const PRODUCT_DETAIL_FIELDS = `
 		slug
 		name
 		regularPrice
+		stockStatus
+		stockQuantity
 		productCategories {
 			nodes {
 				name
@@ -114,6 +126,14 @@ const PRODUCT_DETAIL_FIELDS = `
 					name
 					regularPrice
 					salePrice
+					stockStatus
+					stockQuantity
+					variations(first: 100) {
+						nodes {
+							stockStatus
+							stockQuantity
+						}
+					}
 					image {
 						sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 					}
@@ -129,6 +149,8 @@ const PRODUCT_DETAIL_FIELDS = `
 					name
 					regularPrice
 					salePrice
+					stockStatus
+					stockQuantity
 					image {
 						sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
 					}

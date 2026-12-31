@@ -523,7 +523,7 @@ async function handleDelete() {
 							<span>مدیریت تعداد موجودی انبار</span>
 						</label>
 
-						<div v-if="form.manageStock" class="sm:max-w-xs space-y-1.5">
+						<div v-if="form.manageStock" class="sm:max-w-sm space-y-1.5">
 							<label
 								for="product-stock-qty"
 								class="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
@@ -532,7 +532,13 @@ async function handleDelete() {
 							<AdminNumberInput
 								id="product-stock-qty"
 								v-model="form.stockQuantity"
+								aria-describedby="product-stock-qty-hint"
 								placeholder="مثلاً 10" />
+							<p
+								id="product-stock-qty-hint"
+								class="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+								اگر تعداد کمتر از ۱۰ عدد باشد، میزان باقی‌مانده در سایت به مشتری نمایش داده می‌شود و با رسیدن به ۰، خرید به‌صورت خودکار متوقف می‌شود.
+							</p>
 						</div>
 						<div v-else class="sm:max-w-xs space-y-1.5">
 							<label

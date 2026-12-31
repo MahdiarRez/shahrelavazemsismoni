@@ -129,6 +129,11 @@ export interface AdminProduct {
 	gallery: AdminImage[];
 	date_modified: string | null;
 	variation_count?: number;
+	total_stock_quantity?: number | null;
+	has_managed_stock?: boolean;
+	min_variation_stock?: number | null;
+	low_stock_variation_count?: number;
+	out_of_stock_variation_count?: number;
 	min_price?: string;
 	max_price?: string;
 	short_description?: string;
@@ -222,6 +227,7 @@ export interface AdminDashboardResponse {
 		publishedProducts: number;
 		draftProducts: number;
 		outOfStockCount: number;
+		lowStockCount?: number;
 	};
 	recentOrders: AdminOrderSummary[];
 	attentionProducts: AdminProduct[];

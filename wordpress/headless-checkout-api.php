@@ -339,6 +339,66 @@ function headless_checkout_create_order(WP_REST_Request $request) {
         ], 409);
     }
 
+    // 2B. Live Stock Verification (prevents selling out-of-stock or over-requested products)
+    $requested_by_product = [];
+    foreach (WC()->cart->get_cart() as $cart_item) {
+        $variation_id = !empty($cart_item['variation_id']) ? absint($cart_item['variation_id']) : 0;
+        $product_id   = !empty($cart_item['product_id']) ? absint($cart_item['product_id']) : 0;
+        $target_id    = $variation_id > 0 ? $variation_id : $product_id;
+        $qty          = max(0, intval($cart_item['quantity'] ?? 0));
+
+        if ($target_id <= 0 || $qty <= 0) {
+            continue;
+        }
+        if (!isset($requested_by_product[$target_id])) {
+            $requested_by_product[$target_id] = 0;
+        }
+        $requested_by_product[$target_id] += $qty;
+    }
+
+    foreach ($requested_by_product as $target_id => $requested_qty) {
+        $live_product = wc_get_product($target_id);
+        if (!$live_product || !$live_product->exists() || !$live_product->is_purchasable()) {
+            return new WP_REST_Response([
+                'code'       => 'out_of_stock',
+                'product_id' => $target_id,
+                'message'    => 'یکی از کالاهای سبد خرید دیگر برای فروش در دسترس نیست. لطفاً سبد خرید را بررسی کنید.',
+            ], 409);
+        }
+
+        $item_name = $live_product->get_name();
+
+        if (!$live_product->is_in_stock()) {
+            return new WP_REST_Response([
+                'code'            => 'out_of_stock',
+                'product_id'      => $target_id,
+                'available_stock' => 0,
+                'message'         => sprintf('متأسفانه موجودی کالای «%s» به اتمام رسیده است. لطفاً آن را از سبد خرید حذف کنید.', $item_name),
+            ], 409);
+        }
+
+        if ($live_product->managing_stock() && !$live_product->backorders_allowed()) {
+            $available = intval($live_product->get_stock_quantity());
+            if ($available <= 0) {
+                return new WP_REST_Response([
+                    'code'            => 'out_of_stock',
+                    'product_id'      => $target_id,
+                    'available_stock' => 0,
+                    'message'         => sprintf('متأسفانه موجودی کالای «%s» به اتمام رسیده است. لطفاً آن را از سبد خرید حذف کنید.', $item_name),
+                ], 409);
+            }
+            if ($requested_qty > $available) {
+                return new WP_REST_Response([
+                    'code'            => 'insufficient_stock',
+                    'product_id'      => $target_id,
+                    'available_stock' => $available,
+                    'requested_qty'   => $requested_qty,
+                    'message'         => sprintf('از کالای «%s» تنها %d عدد در انبار موجود است. لطفاً تعداد آن را در سبد خرید اصلاح کنید.', $item_name, $available),
+                ], 409);
+            }
+        }
+    }
+
     // 3. Resolve Active Gateway (Zibal or BitPay) & Validate Gateway Configuration
     $selected_gateway = headless_resolve_payment_gateway($phone);
 
@@ -928,6 +988,9 @@ function headless_checkout_verify_zibal(WP_REST_Request $request) {
 
         if ($order->needs_payment()) {
             $order->payment_complete($ref_number);
+            if (function_exists('wc_maybe_reduce_stock_levels')) {
+                wc_maybe_reduce_stock_levels($order_id);
+            }
         }
 
         $note_parts = [

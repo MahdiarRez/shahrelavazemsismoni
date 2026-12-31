@@ -9,6 +9,7 @@ import type {
   EmptyCartResponse,
   AddBtnStatus,
 } from "~~/shared/types";
+import { getCartItemStockState } from "~~/shared/utils/stock";
 
 // Module-level mutation queue: serializes all cart mutations (ADD, UPDATE, REMOVE, EMPTY)
 // to prevent race conditions on the shared WooCommerce session.
@@ -214,9 +215,32 @@ export const useCart = () => {
   const handleAddToCart = async (
     productId: number,
     quantity = 1,
-    variationId?: number
+    variationId?: number,
+    knownMaxStock?: number | null
   ) => {
     if (addToCartButtonStatus.value === "loading") return;
+
+    const existingItem = cart.value.find((i) =>
+      variationId
+        ? i.variation?.node?.databaseId === variationId
+        : !i.variation?.node?.databaseId && i.product?.node?.databaseId === productId
+    );
+    const existingQty = existingItem?.quantity || 0;
+    const itemMaxStock =
+      existingItem?.variation?.node?.stockQuantity ??
+      existingItem?.product?.node?.stockQuantity ??
+      knownMaxStock;
+
+    if (typeof itemMaxStock === "number") {
+      if (itemMaxStock <= 0) {
+        push.error("متأسفانه موجودی این کالا به اتمام رسیده است");
+        return;
+      }
+      if (existingQty + quantity > itemMaxStock) {
+        push.error(`حداکثر موجودی این کالا (${itemMaxStock} عدد) در سبد شما قرار دارد`);
+        return;
+      }
+    }
 
     return await enqueueMutation(async () => {
       try {
@@ -360,11 +384,13 @@ export const useCart = () => {
     }
 
     // Check stock limit if known
-    const maxStock =
-      item.variation?.node?.stockQuantity ??
-      item.product?.node?.stockQuantity;
-    if (typeof maxStock === "number" && targetQty > maxStock) {
-      push.error(`حداکثر موجودی این کالا (${maxStock} عدد) در سبد شما قرار دارد`);
+    const stockState = getCartItemStockState(item);
+    if (stockState.isOutOfStock) {
+      push.error("متأسفانه موجودی این کالا به اتمام رسیده است. لطفاً آن را حذف کنید");
+      return;
+    }
+    if (typeof stockState.maxStock === "number" && targetQty > stockState.maxStock) {
+      push.error(`حداکثر موجودی این کالا (${stockState.maxStock} عدد) است`);
       return;
     }
 
@@ -427,12 +453,12 @@ export const useCart = () => {
       return;
     }
 
-    const maxStock =
-      item.variation?.node?.stockQuantity ??
-      item.product?.node?.stockQuantity ??
-      Infinity;
-    if (item.quantity >= maxStock) {
-      return push.error("حداکثر موجودی این کالا در سبد شما قرار دارد");
+    const stockState = getCartItemStockState(item);
+    if (stockState.isOutOfStock) {
+      return push.error("متأسفانه موجودی این کالا به اتمام رسیده است");
+    }
+    if (typeof stockState.maxStock === "number" && item.quantity >= stockState.maxStock) {
+      return push.error(`حداکثر موجودی این کالا (${stockState.maxStock} عدد) در سبد شما قرار دارد`);
     }
 
     changeQty(item.key, item.quantity + 1);

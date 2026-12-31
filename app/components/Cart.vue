@@ -1,8 +1,14 @@
 <!--app/components/Cart.vue-->
 <script setup>
+import { toPersianDigits } from "~~/shared/helpers";
+import { getCartItemStockState } from "~~/shared/utils/stock";
+
+const { locale } = useI18n();
 const { cart, increment, decrement, updatingItemKeys, removingItemKeys } = useCart();
 const { order } = useCheckout();
 const isItemUpdating = (key) => updatingItemKeys.value.includes(key);
+const formatStockCount = (count) =>
+	locale.value === "fa" ? toPersianDigits(String(count)) : String(count);
 </script>
 
 <template>
@@ -66,20 +72,50 @@ const isItemUpdating = (key) => updatingItemKeys.value.includes(key);
 											{{ $t("product.quantity") }} :
 											{{ product.quantity }}
 										</div>
+										<div
+											v-if="getCartItemStockState(product).isOutOfStock"
+											class="text-[11px] font-semibold text-red-600 dark:text-red-400">
+											{{ $t("cart.item_out_of_stock") }}
+										</div>
+										<div
+											v-else-if="getCartItemStockState(product).exceedsStock"
+											class="text-[11px] font-semibold text-red-600 dark:text-red-400 tabular-nums">
+											{{
+												$t("cart.item_exceeds_stock", {
+													count: formatStockCount(getCartItemStockState(product).maxStock),
+												})
+											}}
+										</div>
+										<div
+											v-else-if="getCartItemStockState(product).isLowStock"
+											class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+											{{
+												$t("product.low_stock_badge", {
+													count: formatStockCount(getCartItemStockState(product).maxStock),
+												})
+											}}
+										</div>
 									</div>
 								</div>
 							</div>
 							<div
 								class="absolute md:opacity-0 group-hover:opacity-100 bottom-2 sm:bottom-[unset] sm:top-2 left-2 md:-top-1 md:-left-1 transition space-y-0.5 flex flex-row sm:flex-col p-0.5 dark:bg-white/10 bg-black/10 backdrop-blur border dark:border-white/5 border-black/5 items-center justify-center rounded-full">
-								<div
-									class="dark:bg-white/10 bg-white/50 dark:hover:bg-white/30 hover:bg-white/100 transition-all rounded-full p-0.5 w-7 h-7 flex items-center justify-center"
-									:class="{ 'opacity-40 pointer-events-none': isItemUpdating(product.key) }">
+								<button
+									type="button"
+									aria-label="افزایش تعداد"
+									:disabled="
+										isItemUpdating(product.key) ||
+										getCartItemStockState(product).isOutOfStock ||
+										getCartItemStockState(product).remainingToAdd === 0
+									"
+									@click="increment(product.key)"
+									class="dark:bg-white/10 bg-white/50 dark:hover:bg-white/30 hover:bg-white/100 transition-all rounded-full p-0.5 w-7 h-7 flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed">
 									<UIcon
 										size="14"
 										name="i-iconamoon-sign-plus"
-										class="text-black dark:text-white cursor-pointer"
-										@click="increment(product.key)" />
-								</div>
+										class="text-black dark:text-white"
+										aria-hidden="true" />
+								</button>
 								<span
 									v-if="!isItemUpdating(product.key)"
 									class="text-center text-sm py-1 mx-3 sm:mx-0"

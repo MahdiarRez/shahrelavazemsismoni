@@ -5,6 +5,7 @@ import {
 	formatAdminNumber,
 	storePriceToFormattedToman,
 } from "~~/shared/utils/adminCurrency";
+import { getAdminProductStockSummary } from "~~/shared/utils/stock";
 
 definePageMeta({
 	layout: "admin",
@@ -218,8 +219,12 @@ const currency = computed(() => data.value?.currency || "IRR");
 								{{ formatAdminNumber(data.kpis.publishedProducts) }}
 							</span>
 						</div>
-						<div class="inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400 mt-1.5 tabular-nums">
+						<div class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-semibold text-amber-600 dark:text-amber-400 mt-1.5 tabular-nums">
 							<span>{{ formatAdminNumber(data.kpis.outOfStockCount) }} ناموجود</span>
+							<span v-if="data.kpis.lowStockCount" class="text-neutral-300 dark:text-neutral-700">·</span>
+							<span v-if="data.kpis.lowStockCount">
+								{{ formatAdminNumber(data.kpis.lowStockCount) }} کم‌موجود
+							</span>
 							<UIcon name="i-iconamoon-arrow-left-2" size="14" class="shrink-0" aria-hidden="true" />
 						</div>
 					</div>
@@ -309,12 +314,12 @@ const currency = computed(() => data.value?.currency || "IRR");
 					class="xl:col-span-5 bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 min-w-0">
 					<div class="flex items-center justify-between gap-2">
 						<h2 class="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100">
-							نیازمند بررسی موجودی
+							نیازمند بررسی موجودی (&lt; ۱۰)
 						</h2>
 						<NuxtLink
-							:to="localePath('/admin/products')"
+							:to="localePath('/admin/products?stock_status=lowstock')"
 							class="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2 -ml-2 rounded-xl text-xs font-semibold text-[#1b8356] dark:text-[#40d195] hover:bg-[#23a26d]/10 transition shrink-0">
-							<span>مدیریت کالاها</span>
+							<span>کم‌موجودها</span>
 							<UIcon name="i-iconamoon-arrow-left-2" size="15" aria-hidden="true" />
 						</NuxtLink>
 					</div>
@@ -352,15 +357,11 @@ const currency = computed(() => data.value?.currency || "IRR");
 								<span
 									:class="[
 										'inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums leading-none',
-										prod.stock_status === 'outofstock'
+										getAdminProductStockSummary(prod, formatAdminNumber).tone === 'outofstock'
 											? 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20'
-											: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
+											: 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/25',
 									]">
-									{{
-										prod.stock_status === "outofstock"
-											? "ناموجود"
-											: `موجودی: ${formatAdminNumber(prod.stock_quantity ?? 0)}`
-									}}
+									{{ getAdminProductStockSummary(prod, formatAdminNumber).label }}
 								</span>
 								<UIcon
 									name="i-iconamoon-arrow-left-2"

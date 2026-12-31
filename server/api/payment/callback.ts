@@ -1,5 +1,6 @@
 // server/api/payment/callback.ts
 import { defineEventHandler, getQuery, readBody, sendRedirect } from "h3";
+import { invalidateCatalogCache } from "~~/server/utils/cacheInvalidation";
 import {
 	buildPaymentRedirectPath,
 	detectCallbackGateway,
@@ -107,6 +108,11 @@ export default defineEventHandler(async (event) => {
 		);
 
 		if (result?.status === "paid" && result.order_id && result.order_key) {
+			try {
+				await invalidateCatalogCache();
+			} catch (cacheErr) {
+				console.warn("[payment-callback] Catalog cache invalidation failed:", cacheErr);
+			}
 			return sendRedirect(
 				event,
 				buildPaymentRedirectPath({
