@@ -8,10 +8,17 @@ import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
 
+import { toPersianDigits } from "~~/shared/helpers";
+import {
+	getRemainingCanAdd,
+	getStorefrontStockInfo,
+} from "~~/shared/utils/stock";
+
 const { isOpenImageSliderModal } = useComponents();
 const localePath = useLocalePath();
+const { locale } = useI18n();
 const route = useRoute();
-const { handleAddToCart, addToCartButtonStatus } = useCart();
+const { cart, handleAddToCart, addToCartButtonStatus } = useCart();
 
 const modules = [Navigation, Pagination, Thumbs];
 const thumbsSwiper = ref(null);
@@ -19,17 +26,26 @@ const setThumbsSwiper = (swiper) => {
 	thumbsSwiper.value = swiper;
 };
 
+const formatStockCount = (count) =>
+	locale.value === "fa" ? toPersianDigits(String(count)) : String(count);
+
 const routeSku = computed(() => {
 	const sku = route.params.sku;
-	if (sku && sku !== "null" && sku !== "undefined") return sku;
-	return route.params.slug;
+	if (sku && sku !== "null" && sku !== "undefined") return String(sku);
+	return route.params.slug ? String(route.params.slug) : "";
+});
+
+const routeSlug = computed(() => {
+	const slug = route.params.slug;
+	if (slug && slug !== "null" && slug !== "undefined") return String(slug);
+	return "";
 });
 
 const { data: productData, pending } = await useFetch("/api/product", {
-	query: { sku: routeSku },
-	transform: (data) => data.product,
+	query: { sku: routeSku, slug: routeSlug },
+	transform: (data) => data?.product ?? null,
 	lazy: true,
-	watch: [routeSku],
+	watch: [routeSku, routeSlug],
 });
 
 const product = computed(() => productData.value || {});
@@ -63,11 +79,23 @@ const sortedVariations = computed(() => {
 	});
 });
 
-// مدیریت انتخاب پیش‌فرض Variation
+// مدیریت انتخاب پیش‌فرض Variation و ریست هنگام تغییر محصول در ناوبری کلاینت
+watch(routeSku, () => {
+	selectedVariation.value = null;
+});
+
 watchEffect(() => {
-	if (sortedVariations.value.length > 0 && !selectedVariation.value) {
+	if (sortedVariations.value.length === 0) {
+		selectedVariation.value = null;
+		return;
+	}
+	const currentId = selectedVariation.value?.databaseId;
+	const stillValid =
+		currentId &&
+		sortedVariations.value.some((v) => v.databaseId === currentId);
+	if (!stillValid) {
 		const variationInStock = sortedVariations.value.find(
-			(v) => v.stockStatus === "IN_STOCK",
+			(v) => !getStorefrontStockInfo(v).isOutOfStock,
 		);
 		selectedVariation.value = variationInStock || sortedVariations.value[0];
 	}
@@ -75,29 +103,87 @@ watchEffect(() => {
 
 const hasVariations = computed(() => sortedVariations.value.length > 0);
 
+const displayRegularPrice = computed(() =>
+	hasVariations.value
+		? selectedVariation.value?.regularPrice || product.value?.regularPrice
+		: product.value?.regularPrice,
+);
+
+const displaySalePrice = computed(() => {
+	if (hasVariations.value && selectedVariation.value) {
+		return selectedVariation.value.salePrice || null;
+	}
+	return product.value?.salePrice || null;
+});
+
+const activeStockInfo = computed(() => {
+	if (hasVariations.value) {
+		if (!selectedVariation.value) {
+			return getStorefrontStockInfo(null);
+		}
+		return getStorefrontStockInfo(selectedVariation.value);
+	}
+	if (!product.value?.databaseId) {
+		return getStorefrontStockInfo(null);
+	}
+	return getStorefrontStockInfo(product.value);
+});
+
+const inCartQuantity = computed(() => {
+	if (hasVariations.value && selectedVariation.value?.databaseId) {
+		const targetVarId = selectedVariation.value.databaseId;
+		return cart.value
+			.filter((item) => item.variation?.node?.databaseId === targetVarId)
+			.reduce((sum, item) => sum + (item.quantity || 0), 0);
+	}
+	if (product.value?.databaseId) {
+		const targetProdId = product.value.databaseId;
+		return cart.value
+			.filter(
+				(item) =>
+					!item.variation?.node?.databaseId &&
+					item.product?.node?.databaseId === targetProdId,
+			)
+			.reduce((sum, item) => sum + (item.quantity || 0), 0);
+	}
+	return 0;
+});
+
+const remainingCanAdd = computed(() =>
+	getRemainingCanAdd(activeStockInfo.value.quantity, inCartQuantity.value),
+);
+
+const isMaxInCart = computed(
+	() =>
+		!activeStockInfo.value.isOutOfStock &&
+		remainingCanAdd.value !== null &&
+		remainingCanAdd.value <= 0 &&
+		inCartQuantity.value > 0,
+);
+
 const isAvailable = computed(() => {
 	if (hasVariations.value) {
-		return (
-			!!selectedVariation.value &&
-			selectedVariation.value.stockStatus !== "OUT_OF_STOCK"
-		);
+		return !!selectedVariation.value && !activeStockInfo.value.isOutOfStock;
 	}
-	return (
-		product.value?.stockStatus !== "OUT_OF_STOCK" &&
-		!!product.value?.databaseId
-	);
+	return !activeStockInfo.value.isOutOfStock && !!product.value?.databaseId;
 });
 
 const onAddToCart = () => {
-	if (!isAvailable.value) return;
+	if (!isAvailable.value || isMaxInCart.value) return;
 	if (hasVariations.value && selectedVariation.value?.databaseId) {
 		handleAddToCart(
 			product.value?.databaseId || selectedVariation.value.databaseId,
 			1,
 			selectedVariation.value.databaseId,
+			activeStockInfo.value.quantity,
 		);
 	} else if (product.value?.databaseId) {
-		handleAddToCart(product.value.databaseId, 1);
+		handleAddToCart(
+			product.value.databaseId,
+			1,
+			undefined,
+			activeStockInfo.value.quantity,
+		);
 	}
 };
 </script>
@@ -106,7 +192,27 @@ const onAddToCart = () => {
 	<ProductSeo
 		v-if="product?.name"
 		:info="product" />
-	<ProductSkeleton v-if="!product.name" />
+	<ProductSkeleton v-if="pending && !product.name" />
+	<div
+		v-else-if="!product.name"
+		class="min-h-[60vh] flex flex-col items-center justify-center text-center p-6 space-y-4"
+		dir="rtl">
+		<UIcon
+			name="i-iconamoon-attention-circle-duotone"
+			size="48"
+			class="text-neutral-400" />
+		<h1 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">
+			محصول مورد نظر یافت نشد
+		</h1>
+		<p class="text-sm text-neutral-500 dark:text-neutral-400">
+			ممکن است این کالا حذف شده یا نشانی آن تغییر کرده باشد.
+		</p>
+		<NuxtLink
+			:to="localePath('/shop')"
+			class="px-5 py-2.5 rounded-full bg-secondary-600 text-white text-sm font-semibold hover:bg-secondary-500 transition">
+			بازگشت به فروشگاه
+		</NuxtLink>
+	</div>
 	<div
 		v-else
 		class="justify-center flex flex-col lg:flex-row-reverse lg:mx-5">
@@ -190,82 +296,146 @@ const onAddToCart = () => {
 							{{ product.name }}
 						</h1>
 						<NuxtLink
+							v-if="product.productCategories?.nodes?.[0]?.slug"
 							:to="
 								localePath(
 									`/shop?category=${encodeURIComponent(
-										product.productCategories?.nodes[0]
-											?.slug,
+										product.productCategories.nodes[0].slug,
 									)}`,
 								)
 							"
 							class="text-sm font-medium mb-1 text-right opacity-50 block md:hover:text-primary-600 md:hover:opacity-90 transition-all duration-300 cursor-pointer">
-							{{ product.productCategories?.nodes[0]?.name }}
+							{{ product.productCategories.nodes[0].name }}
 						</NuxtLink>
 						<ProductPrice
-							:sale-price="product?.salePrice"
-							:regular-price="product?.regularPrice" />
+							:sale-price="displaySalePrice"
+							:regular-price="displayRegularPrice" />
 					</div>
 
 					<div
 						class="pb-4 px-3 lg:px-0 border-b border-[#efefef] dark:border-[#262626]">
-						<div
-							v-if="selectedVariation?.attributes?.nodes?.length"
-							class="text-sm font-semibold leading-5 opacity-50 flex flex-row gap-1 justify-start">
-							{{ $t("product.size") }} :
-							<div>
-								{{
-									selectedVariation.attributes.nodes
-										.map((attr) => attr.value)
-										.join(", ")
-								}}
-							</div>
-						</div>
-						<div class="flex gap-2 mt-2 mb-4 flex-wrap">
-							<label
-								class="py-1.5 px-3.5 rounded-full cursor-pointer select-varitaion border-2 border-[#9b9b9b] dark:border-[#8c8c8c] transition-all duration-200"
-								v-for="variation in sortedVariations"
-								:key="variation.databaseId"
-								:class="[
-									variation.stockStatus === 'OUT_OF_STOCK'
-										? 'disabled'
-										: '',
-									selectedVariation?.databaseId ===
-									variation.databaseId
-										? 'selected-varitaion'
-										: '',
-								]">
-								<input
-									type="radio"
-									class="hidden"
-									name="variation"
-									:value="variation"
-									:disabled="
-										variation.stockStatus === 'OUT_OF_STOCK'
-									"
-									v-model="selectedVariation" />
-								<span
-									class="font-semibold uppercase"
-									:title="`Color: ${variation.attributes.nodes
-										?.map((attr) => attr.value)
-										.join(', ')}`">
+						<template v-if="hasVariations">
+							<div
+								v-if="selectedVariation?.attributes?.nodes?.length"
+								class="text-sm font-semibold leading-5 opacity-50 flex flex-row gap-1 justify-start">
+								{{ $t("product.size") }} :
+								<div>
 									{{
-										variation.attributes.nodes
-											?.map((attr) => attr.value)
+										selectedVariation.attributes.nodes
+											.map((attr) => attr.value)
 											.join(", ")
 									}}
-								</span>
-							</label>
+								</div>
+							</div>
+							<div class="flex gap-2 mt-2 mb-4 flex-wrap">
+								<label
+									class="py-1.5 px-3.5 rounded-full cursor-pointer select-varitaion border-2 border-[#9b9b9b] dark:border-[#8c8c8c] transition-all duration-200 inline-flex items-center gap-1.5"
+									v-for="variation in sortedVariations"
+									:key="variation.databaseId"
+									:class="[
+										getStorefrontStockInfo(variation).isOutOfStock
+											? 'disabled'
+											: '',
+										selectedVariation?.databaseId ===
+										variation.databaseId
+											? 'selected-varitaion'
+											: '',
+									]">
+									<input
+										type="radio"
+										class="sr-only"
+										name="variation"
+										:value="variation"
+										:disabled="
+											getStorefrontStockInfo(variation).isOutOfStock
+										"
+										v-model="selectedVariation" />
+									<span
+										class="font-semibold uppercase"
+										:title="`${$t('product.size')}: ${variation.attributes.nodes
+											?.map((attr) => attr.value)
+											.join(', ')}`">
+										{{
+											variation.attributes.nodes
+												?.map((attr) => attr.value)
+												.join(", ")
+										}}
+									</span>
+									<span
+										v-if="getStorefrontStockInfo(variation).isLowStock"
+										class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 tabular-nums leading-none">
+										{{
+											$t("product.variation_left", {
+												count: formatStockCount(
+													getStorefrontStockInfo(variation).quantity,
+												),
+											})
+										}}
+									</span>
+								</label>
+							</div>
+						</template>
+
+						<!-- Stock Notice (shown when out of stock, quantity < 10, or max stock already in cart) -->
+						<div
+							v-if="!isAvailable"
+							role="status"
+							aria-live="polite"
+							class="mb-3 px-3.5 py-2.5 rounded-2xl bg-red-500/10 border border-red-500/25 text-red-700 dark:text-red-300 text-xs sm:text-sm font-semibold flex items-center gap-2 text-right">
+							<UIcon
+								name="i-iconamoon-close-circle-1-duotone"
+								size="18"
+								class="shrink-0 text-red-500"
+								aria-hidden="true" />
+							<span>{{ $t("product.out_of_stock_notice") }}</span>
 						</div>
+						<div
+							v-else-if="isMaxInCart"
+							role="status"
+							aria-live="polite"
+							class="mb-3 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-2 text-right tabular-nums">
+							<UIcon
+								name="i-iconamoon-attention-circle-duotone"
+								size="18"
+								class="shrink-0 text-amber-500"
+								aria-hidden="true" />
+							<span>{{ $t("product.max_in_cart") }}</span>
+						</div>
+						<div
+							v-else-if="activeStockInfo.isLowStock"
+							role="status"
+							aria-live="polite"
+							class="mb-3 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-800 dark:text-amber-300 text-xs sm:text-sm font-semibold flex items-center gap-2 text-right tabular-nums">
+							<UIcon
+								name="i-iconamoon-attention-circle-duotone"
+								size="18"
+								class="shrink-0 text-amber-500"
+								aria-hidden="true" />
+							<span>
+								{{
+									$t("product.low_stock_detail", {
+										count: formatStockCount(activeStockInfo.quantity),
+									})
+								}}
+							</span>
+						</div>
+
 						<div class="flex">
 							<button
+								type="button"
 								@click="onAddToCart"
-								:disabled="addToCartButtonStatus !== 'add' || !isAvailable"
+								:disabled="addToCartButtonStatus !== 'add' || !isAvailable || isMaxInCart"
 								class="button-bezel w-full h-14 rounded-full relative tracking-wide font-semibold text-white text-sm flex justify-center items-center disabled:opacity-50 disabled:cursor-not-allowed">
 								<Transition name="slide-up">
 									<div
 										v-if="!isAvailable"
 										class="absolute">
 										{{ $t("product.out_of_stock") || "ناموجود" }}
+									</div>
+									<div
+										v-else-if="isMaxInCart"
+										class="absolute px-3 text-xs sm:text-sm">
+										{{ $t("product.max_in_cart") }}
 									</div>
 									<div
 										v-else-if="addToCartButtonStatus === 'add'"
@@ -304,13 +474,15 @@ const onAddToCart = () => {
 		</div>
 	</div>
 	<div
+		v-if="product.name || pending"
 		class="text-lg lg:text-xl lg:text-center text-right font-semibold mt-4 pt-4 px-3 border-t border-[#efefef] dark:border-[#262626] lg:border-none">
 		{{ $t("product.shop_similar") }}
 	</div>
 	<div
+		v-if="product.name || pending"
 		class="grid grid-cols-1 xs:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 3xl:grid-cols-7 gap-4 px-3 lg:px-5 xl:px-8 mt-4 lg:mt-5">
 		<ProductCard :products="product.related?.nodes" />
-		<ProductsSkeleton v-if="!product.name" />
+		<ProductsSkeleton v-if="pending && !product.name" />
 	</div>
 </template>
 

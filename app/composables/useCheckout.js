@@ -1,9 +1,14 @@
 import { push } from "notivue";
 import { toEnglishDigits } from "~~/shared/helpers";
+import {
+	ZIBAL_MAX_AMOUNT_RIALS,
+	ZIBAL_MIN_AMOUNT_RIALS,
+} from "~~/shared/utils/payment";
+import { getCartItemStockState } from "~~/shared/utils/stock";
 
 export const useCheckout = () => {
 	const { t } = useI18n();
-	const { cart, isCartUpdating, flushAllPendingUpdates } = useCart();
+	const { cart, isCartUpdating, flushAllPendingUpdates, syncCart } = useCart();
 
 	// Populated on the /payment/success page once WooCommerce confirms payment.
 	const order = useState("order", () => null);
@@ -43,7 +48,20 @@ export const useCheckout = () => {
 			return;
 		}
 
-		// Check BitPay gateway ceiling (40 Million Tomans = 400 Million Rials per transaction)
+		// Prevent checkout if any cart item is out of stock or exceeds available quantity
+		const stockConflict = cart.value.find((item) => {
+			const state = getCartItemStockState(item);
+			return state.isOutOfStock || state.exceedsStock;
+		});
+		if (stockConflict) {
+			push.error(
+				t("cart.stock_issue_checkout_blocked") ||
+					"موجودی یک یا چند کالا در سبد خرید شما تغییر کرده یا به اتمام رسیده است. لطفاً پیش از پرداخت، سبد خرید را اصلاح کنید.",
+			);
+			return;
+		}
+
+		// Check Zibal / Shaparak gateway limits (100 Tomans min, 100 Million Tomans max)
 		const totalRials = cart.value.reduce((acc, item) => {
 			const node = item.variation?.node || item.product?.node;
 			if (!node) return acc;
@@ -52,15 +70,15 @@ export const useCheckout = () => {
 			);
 			return acc + p * (item.quantity ?? 1);
 		}, 0);
-		if (totalRials > 400000000) {
+		if (totalRials > ZIBAL_MAX_AMOUNT_RIALS) {
 			push.error(
-				"مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی درگاه بیت‌پی (۴۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.",
+				"مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی (۱۰۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.",
 			);
 			return;
 		}
-		if (totalRials > 0 && totalRials < 50000) {
+		if (totalRials > 0 && totalRials < ZIBAL_MIN_AMOUNT_RIALS) {
 			push.error(
-				"حداقل مبلغ سفارش برای پرداخت اینترنتی ۵,۰۰۰ تومان (۵۰,۰۰۰ ریال) است.",
+				"حداقل مبلغ سفارش برای پرداخت اینترنتی ۱۰۰ تومان (۱,۰۰۰ ریال) است.",
 			);
 			return;
 		}
@@ -149,6 +167,11 @@ export const useCheckout = () => {
 		} catch (err) {
 			console.error("Checkout failed", err);
 			checkoutStatus.value = "idle";
+
+			const errCode = err?.data?.data?.code;
+			if (errCode === "out_of_stock" || errCode === "insufficient_stock") {
+				await syncCart({ force: true });
+			}
 
 			if (err?.data?.data?.field) {
 				fieldError.value = {

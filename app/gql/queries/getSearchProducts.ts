@@ -11,6 +11,31 @@ export const getSearchProductsQuery = gql`
           name
           regularPrice
           salePrice
+          stockStatus
+          stockQuantity
+          variations(first: 100) {
+            nodes {
+              stockStatus
+              stockQuantity
+            }
+          }
+          image {
+            sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
+          }
+          galleryImages {
+            nodes {
+              sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
+            }
+          }
+        }
+        ... on SimpleProduct {
+          sku
+          slug
+          name
+          regularPrice
+          salePrice
+          stockStatus
+          stockQuantity
           image {
             sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
           }

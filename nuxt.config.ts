@@ -77,10 +77,12 @@ export default defineNuxtConfig({
     ],
 
     runtimeConfig: {
-        gqlHost: "",
-        wcConsumerKey: "",
-        wcConsumerSecret: "",
+        gqlHost: process.env.GQL_HOST || "",
+        wcConsumerKey: process.env.WC_CONSUMER_KEY || "",
+        wcConsumerSecret: process.env.WC_CONSUMER_SECRET || "",
         headlessCheckoutSecret: "",
+        headlessAdminSecret: "",
+        adminSessionSecret: "",
 
         public: {
             wpBaseUrl: "",
@@ -104,6 +106,27 @@ export default defineNuxtConfig({
         },
         "/payment/**": {
             cache: false,
+        },
+        "/admin/**": {
+            cache: false,
+            headers: {
+                "Cache-Control": "private, no-store, max-age=0",
+                "X-Robots-Tag": "noindex, nofollow",
+            },
+        },
+        "/en/admin/**": {
+            cache: false,
+            headers: {
+                "Cache-Control": "private, no-store, max-age=0",
+                "X-Robots-Tag": "noindex, nofollow",
+            },
+        },
+        "/api/admin/**": {
+            cache: false,
+            headers: {
+                "Cache-Control": "private, no-store, max-age=0",
+                "X-Robots-Tag": "noindex, nofollow",
+            },
         },
     },
 

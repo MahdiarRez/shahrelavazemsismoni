@@ -3,6 +3,7 @@ import { createError, defineEventHandler, readBody } from "h3";
 import { z } from "zod";
 import { getWooSessionId } from "~~/server/utils/wcSession";
 import { toEnglishDigits } from "~~/shared/helpers";
+import { resolveZibalPlaceOrderError } from "~~/shared/utils/payment";
 
 const billingSchema = z.object({
   first_name: z.string().trim().min(2, "نام باید حداقل ۲ حرف باشد"),
@@ -24,6 +25,7 @@ interface WPOrderResponse {
   payment_url: string;
   order_id: number;
   order_key: string;
+  track_id?: string;
 }
 
 export default defineEventHandler(async (event) => {
@@ -52,8 +54,8 @@ export default defineEventHandler(async (event) => {
     const firstIssue = parsed.error.issues[0];
     throw createError({
       statusCode: 400,
-      message: firstIssue.message,
-      data: { field: firstIssue.path.join(".") },
+      message: firstIssue?.message ?? "اطلاعات وارد شده معتبر نیست",
+      data: { field: firstIssue?.path.join(".") ?? "" },
     });
   }
 
@@ -62,7 +64,7 @@ export default defineEventHandler(async (event) => {
   const requestOrigin = reqUrl.origin;
   const siteUrl = (config.public.siteUrl || "").replace(/\/$/, "");
 
-  // BitPay strictly requires the callback URL domain to match the merchant registered domain (shahrsismoony.ir).
+  // Zibal requires the callbackUrl domain to match the merchant registered domain (shahrsismoony.ir).
   // If request is from localhost or siteUrl is localhost/empty, use the registered storefront domain.
   const isLocal =
     !requestOrigin ||
@@ -114,45 +116,31 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    let errorMessage =
-      data?.message ||
-      (typeof data === "string" && !data.includes("<html") ? data : null) ||
-      "خطا در ثبت سفارش و اتصال به درگاه پرداخت";
-
-    const isAmountError =
-      data?.bitpay_code === -2 ||
-      data?.code === "amount_above_maximum" ||
-      data?.code === "amount_below_minimum" ||
-      /مبلغ ارسالی معتبر نیست/i.test(errorMessage);
-
-    if (isAmountError) {
-      const sentAmount = Number(data?.sent_amount || 0);
-      if (sentAmount > 400000000 || data?.code === "amount_above_maximum") {
-        errorMessage =
-          "مبلغ سفارش بیش از سقف مجاز پرداخت درگاه اینترنتی بیت‌پی (۴۰ میلیون تومان / ۴۰۰ میلیون ریال) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.";
-      } else if ((sentAmount > 0 && sentAmount < 50000) || data?.code === "amount_below_minimum") {
-        errorMessage =
-          "مبلغ سفارش کمتر از حداقل مجاز درگاه اینترنتی بیت‌پی (۵,۰۰۰ تومان / ۵۰,۰۰۰ ریال) است.";
-      } else {
-        errorMessage =
-          "مبلغ سفارش با محدودیت‌های درگاه پرداخت بیت‌پی همخوانی ندارد (حداقل ۵ هزار تومان و حداکثر ۴۰ میلیون تومان). لطفاً سبد خرید خود را بررسی کنید.";
-      }
-    }
+    const resolved = resolveZibalPlaceOrderError(
+      data,
+      "خطا در ثبت سفارش و اتصال به درگاه پرداخت",
+    );
 
     console.error(
       `[place-order][${correlationId}] WordPress order error:`,
       `Status: ${status}`,
+      `Gateway: ${data?.gateway || "unknown"}`,
       `Code: ${data?.code || "unknown"}`,
+      `Zibal Code: ${data?.zibal_code ?? "N/A"}`,
       `BitPay Code: ${data?.bitpay_code ?? "N/A"}`,
-      `Message: ${errorMessage}`
+      `Message: ${resolved.message}`,
     );
 
     throw createError({
-      statusCode: isAmountError ? 400 : (status >= 400 && status < 500 ? status : 502),
-      statusMessage: isAmountError ? "Bad Request" : "Payment Gateway Error",
-      message: errorMessage,
+      statusCode: resolved.isAmountError
+        ? 400
+        : status >= 400 && status < 500
+          ? status
+          : 502,
+      statusMessage: resolved.isAmountError ? "Bad Request" : "Payment Gateway Error",
+      message: resolved.message,
       data: {
-        code: data?.code || (isAmountError ? "amount_limit_exceeded" : "order_creation_failed"),
+        code: resolved.code,
         correlationId,
       },
     });

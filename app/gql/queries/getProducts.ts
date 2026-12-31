@@ -47,6 +47,14 @@ export const getProductsQuery = gql`
 				... on VariableProduct {
 					regularPrice
 					salePrice
+					stockStatus
+					stockQuantity
+					variations(first: 100) {
+						nodes {
+							stockStatus
+							stockQuantity
+						}
+					}
 					galleryImages {
 						nodes {
 							sourceUrl(size: WOOCOMMERCE_THUMBNAIL)
@@ -57,6 +65,8 @@ export const getProductsQuery = gql`
 				... on SimpleProduct {
 					regularPrice
 					salePrice
+					stockStatus
+					stockQuantity
 					galleryImages {
 						nodes {
 							sourceUrl(size: WOOCOMMERCE_THUMBNAIL)

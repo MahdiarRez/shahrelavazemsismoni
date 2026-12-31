@@ -27,7 +27,7 @@ export function toPersianDigits(english) {
 /**
  * Formats a date string into the Persian (Jalali) calendar with Persian digits.
  *
- * @param {string | number | Date} input
+ * @param {string | number | Date | null | undefined} input
  * @returns {string}
  */
 export function formatJalaliDate(input) {
@@ -39,6 +39,7 @@ export function formatJalaliDate(input) {
 		year: "numeric",
 		month: "long",
 		day: "numeric",
+		timeZone: "Asia/Tehran",
 	}).format(date);
 }
 

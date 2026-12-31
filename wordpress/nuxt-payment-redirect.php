@@ -215,7 +215,9 @@ add_filter('woocommerce_get_checkout_url', function ($url) {
 });
 
 /**
- * 10. Flag order on cancellation or failure so any subsequent retry generates
+ * 10. Legacy BitPay compatibility (kept active during Zibal canary rollout & cutover
+ * so live and in-flight BitPay transactions continue verifying cleanly).
+ * Flag order on cancellation or failure so any subsequent retry generates
  * a fresh BitPay transaction token instead of reusing a failed/cancelled one.
  */
 add_action('WC_bitpayir2_Return_from_Gateway_Cancelled', function ($order_id) {

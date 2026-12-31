@@ -6,8 +6,11 @@ import {
 	toPersianDigits,
 	toEnglishDigits,
 } from "~~/shared/helpers";
+import { getCartItemStockState } from "~~/shared/utils/stock";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const formatStockCount = (count) =>
+	locale.value === "fa" ? toPersianDigits(String(count)) : String(count);
 const {
 	cart,
 	increment,
@@ -373,6 +376,40 @@ onBeforeUnmount(() => {
 										}}
 									</span>
 								</div>
+
+								<!-- Live Stock Status Indicator (< 10 or stock issue) -->
+								<div
+									v-if="getCartItemStockState(product).isOutOfStock"
+									role="alert"
+									class="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/25 text-xs font-semibold text-red-700 dark:text-red-300">
+									<UIcon name="i-iconamoon-close-circle-1-duotone" size="15" aria-hidden="true" />
+									<span>{{ $t("cart.item_out_of_stock") }}</span>
+								</div>
+								<div
+									v-else-if="getCartItemStockState(product).exceedsStock"
+									role="alert"
+									class="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/25 text-xs font-semibold text-red-700 dark:text-red-300 tabular-nums">
+									<UIcon name="i-iconamoon-attention-circle-duotone" size="15" aria-hidden="true" />
+									<span>
+										{{
+											$t("cart.item_exceeds_stock", {
+												count: formatStockCount(getCartItemStockState(product).maxStock),
+											})
+										}}
+									</span>
+								</div>
+								<div
+									v-else-if="getCartItemStockState(product).isLowStock"
+									class="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-xs font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+									<UIcon name="i-iconamoon-attention-circle-duotone" size="15" aria-hidden="true" />
+									<span>
+										{{
+											$t("product.low_stock_badge", {
+												count: formatStockCount(getCartItemStockState(product).maxStock),
+											})
+										}}
+									</span>
+								</div>
 							</div>
 
 							<!-- Price & Quantity Row -->
@@ -385,7 +422,8 @@ onBeforeUnmount(() => {
 									"
 									:regular-price="
 										product.variation?.node?.regularPrice ||
-										product.product?.node?.regularPrice
+										product.product?.node?.regularPrice ||
+										product.product?.node?.price
 									"
 									:quantity="product.quantity"
 									variant="cart" />
@@ -395,11 +433,16 @@ onBeforeUnmount(() => {
 									<!-- Increment (+) Button -->
 									<button
 										type="button"
-										:disabled="isItemUpdating(product.key) || isItemRemoving(product.key)"
+										:disabled="
+											isItemUpdating(product.key) ||
+											isItemRemoving(product.key) ||
+											getCartItemStockState(product).isOutOfStock ||
+											getCartItemStockState(product).remainingToAdd === 0
+										"
 										@click="increment(product.key)"
 										class="w-8 h-8 rounded-full bg-white dark:bg-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-600 flex items-center justify-center text-neutral-800 dark:text-white shadow-sm transition active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
 										aria-label="افزایش تعداد">
-										<UIcon name="i-iconamoon-sign-plus" size="16" />
+										<UIcon name="i-iconamoon-sign-plus" size="16" aria-hidden="true" />
 									</button>
 
 									<!-- Quantity Display / Loading Spinner -->
