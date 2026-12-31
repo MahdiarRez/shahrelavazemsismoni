@@ -77,9 +77,9 @@ export default defineNuxtConfig({
     ],
 
     runtimeConfig: {
-        gqlHost: "",
-        wcConsumerKey: "",
-        wcConsumerSecret: "",
+        gqlHost: process.env.GQL_HOST || "",
+        wcConsumerKey: process.env.WC_CONSUMER_KEY || "",
+        wcConsumerSecret: process.env.WC_CONSUMER_SECRET || "",
         headlessCheckoutSecret: "",
         headlessAdminSecret: "",
         adminSessionSecret: "",

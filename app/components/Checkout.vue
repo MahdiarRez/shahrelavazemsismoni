@@ -377,11 +377,8 @@ const postcodeInput = computed({
 						{{ $t("checkout.shipping_cost") }}:
 					</span>
 					<span
-						class="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-						<UIcon
-							name="i-iconamoon-check-bold"
-							size="14" />
-						{{ $t("checkout.free_shipping") }}
+						class="font-semibold text-yellow-700 dark:text-emerald-400 flex items-center gap-1">
+						درب محل
 					</span>
 				</div>
 			</div>
@@ -410,7 +407,7 @@ const postcodeInput = computed({
 					size="18"
 					class="flex-shrink-0 mt-0.5 text-red-500" />
 				<span class="leading-5">
-					مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی (۱۰۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید.
+					مبلغ سفارش بیش از سقف مجاز پرداخت اینترنتی (۱۰۰ میلیون تومان) است. لطفاً تعداد اقلام یا مبلغ سبد خرید را کاهش دهید یا با پشتیبانی تماس بگیرید.
 				</span>
 			</div>
 
